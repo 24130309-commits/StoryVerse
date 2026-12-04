@@ -4,6 +4,7 @@
 
     <!-- Quyền truy cập Internet để gọi API -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:allowBackup="true"
@@ -28,11 +29,6 @@
             </intent-filter>
 
         </activity>
-
-        <!-- Màn hình kiểm tra và nạp dữ liệu Firestore -->
-        <activity
-            android:name=".debug.StoryVerseSeederDebugActivity"
-            android:exported="true" />
 
     </application>
 

@@ -15,6 +15,7 @@ import com.example.storyverse.data.local.entity.StoryEntity;
 import com.example.storyverse.data.repository.FavoriteRepository;
 import com.example.storyverse.data.repository.ReadingRepository;
 import com.example.storyverse.data.repository.StoryRepository;
+import com.example.storyverse.utils.UserSessionManager;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -475,11 +476,12 @@ public class LibraryViewModel extends AndroidViewModel {
     }
 
     private void migrateGuestFavorites(String userId) {
-        if (userId.startsWith("guest_")) {
-            favoriteRepository.migrateGuestFavorites(
-                    "guest_user",
-                    userId
-            );
+        if (userId == null || userId.trim().isEmpty() || userId.startsWith("guest_")) return;
+        String guestUserId = UserSessionManager.getStoredGuestUserId(getApplication());
+        if (guestUserId != null && !guestUserId.trim().isEmpty()
+                && !guestUserId.equals(userId)) {
+            favoriteRepository.migrateGuestFavorites(guestUserId, userId);
+            readingRepository.migrateGuestReadingData(guestUserId, userId);
         }
     }
 

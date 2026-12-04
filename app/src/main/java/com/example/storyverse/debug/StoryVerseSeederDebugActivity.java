@@ -10,6 +10,7 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
+import com.example.storyverse.BuildConfig;
 import com.example.storyverse.data.remote.firebase.StoryVerseOldDataCleaner;
 
 public class StoryVerseSeederDebugActivity extends Activity {
@@ -22,6 +23,11 @@ public class StoryVerseSeederDebugActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        if (!BuildConfig.DEBUG) {
+            finish();
+            return;
+        }
 
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);

@@ -1,4 +1,3 @@
-
 package com.example.storyverse;
 
 import android.os.Bundle;
@@ -6,6 +5,7 @@ import android.view.View;
 
 import androidx.activity.EdgeToEdge;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.app.AppCompatDelegate;
 import androidx.constraintlayout.widget.ConstraintLayout;
 import androidx.constraintlayout.widget.ConstraintSet;
 import androidx.core.graphics.Insets;
@@ -18,8 +18,15 @@ import androidx.navigation.ui.NavigationUI;
 
 import com.example.storyverse.data.remote.firebase.RealtimeCatalogSyncManager;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
+import com.google.firebase.auth.FirebaseAuth;
 
 public class MainActivity extends AppCompatActivity {
+
+    private static boolean processInitialized;
+
+    public static final String SETTINGS_PREFS = "storyverse_settings";
+    public static final String KEY_DARK_MODE = "dark_mode_enabled";
+    public static final String KEY_NOTIFICATION = "notification_enabled";
 
     private RealtimeCatalogSyncManager syncManager;
 
@@ -32,6 +39,8 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        applySavedTheme();
+
         EdgeToEdge.enable(this);
         setContentView(R.layout.activity_main);
 
@@ -43,11 +52,26 @@ public class MainActivity extends AppCompatActivity {
         navHost = findViewById(R.id.nav_host_fragment);
         bottomNavigationView = findViewById(R.id.bottom_navigation);
 
-        setupNavigation();
+        boolean firstActivityInProcess = !processInitialized;
+        processInitialized = true;
+        setupNavigation(firstActivityInProcess);
         setupWindowInsets();
     }
 
-    private void setupNavigation() {
+    private void applySavedTheme() {
+        boolean darkMode = getSharedPreferences(
+                SETTINGS_PREFS,
+                MODE_PRIVATE
+        ).getBoolean(KEY_DARK_MODE, false);
+
+        AppCompatDelegate.setDefaultNightMode(
+                darkMode
+                        ? AppCompatDelegate.MODE_NIGHT_YES
+                        : AppCompatDelegate.MODE_NIGHT_NO
+        );
+    }
+
+    private void setupNavigation(boolean firstActivityInProcess) {
         NavHostFragment navHostFragment =
                 (NavHostFragment) getSupportFragmentManager()
                         .findFragmentById(R.id.nav_host_fragment);
@@ -67,6 +91,33 @@ public class MainActivity extends AppCompatActivity {
                 (controller, destination, arguments) ->
                         updateBottomNavigation(destination)
         );
+
+        int currentDestinationId = navController.getCurrentDestination() == null
+                ? View.NO_ID : navController.getCurrentDestination().getId();
+        boolean authenticated = FirebaseAuth.getInstance().getCurrentUser() != null;
+
+        if (authenticated && currentDestinationId == R.id.loginFragment) {
+            navController.navigate(
+                    R.id.action_loginFragment_to_homeFragment2,
+                    null,
+                    new androidx.navigation.NavOptions.Builder()
+                            .setPopUpTo(R.id.loginFragment, true)
+                            .build()
+            );
+        } else if (!authenticated
+                && firstActivityInProcess
+                && currentDestinationId != R.id.loginFragment) {
+            // Navigation may restore a previously saved Home/Reader destination.
+            // A new process without Firebase auth must always begin at Login.
+            navController.navigate(
+                    R.id.loginFragment,
+                    null,
+                    new androidx.navigation.NavOptions.Builder()
+                            .setPopUpTo(R.id.nav_graph, false)
+                            .setLaunchSingleTop(true)
+                            .build()
+            );
+        }
 
         updateBottomNavigation(navController.getCurrentDestination());
     }
@@ -166,6 +217,10 @@ public class MainActivity extends AppCompatActivity {
         if (syncManager != null) {
             syncManager.shutdown();
             syncManager = null;
+        }
+
+        if (isFinishing()) {
+            processInitialized = false;
         }
 
         super.onDestroy();

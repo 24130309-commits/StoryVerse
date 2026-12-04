@@ -3,6 +3,7 @@ package com.example.storyverse.debug;
 
 import android.util.Log;
 
+import com.example.storyverse.BuildConfig;
 import com.example.storyverse.data.remote.firebase.StoryVerseMockDataSeeder;
 
 public final class StoryVerseSeederDebug {
@@ -17,6 +18,13 @@ public final class StoryVerseSeederDebug {
     }
 
     public static void run(ResultCallback callback) {
+
+        if (!BuildConfig.DEBUG) {
+            if (callback != null) {
+                callback.onResult(false, "Seeder chỉ được phép chạy ở bản debug.");
+            }
+            return;
+        }
 
         StoryVerseMockDataSeeder.seed360((success, message) -> {
 

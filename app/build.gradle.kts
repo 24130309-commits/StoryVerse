@@ -1,6 +1,7 @@
 
 plugins {
     alias(libs.plugins.android.application)
+    alias(libs.plugins.google.services)
 }
 
 android {
@@ -28,9 +29,27 @@ android {
             "BOOKS_API_KEY",
             "\"\""
         )
+        buildConfigField(
+            "String",
+            "STORY_API_BASE_URL",
+            "\"\""
+        )
+        buildConfigField(
+            "String",
+            "STORYVERSE_AI_LOCAL_URL",
+            "\"\""
+        )
     }
 
     buildTypes {
+        debug {
+            // Android Emulator reaches a loopback development server on the host via 10.0.2.2.
+            buildConfigField(
+                "String",
+                "STORYVERSE_AI_LOCAL_URL",
+                "\"http://10.0.2.2:8787/v1/chat\""
+            )
+        }
         release {
             optimization {
                 enable = false
@@ -70,6 +89,7 @@ dependencies {
     implementation("com.google.firebase:firebase-firestore")
     implementation("com.google.firebase:firebase-storage")
     implementation("com.google.firebase:firebase-messaging")
+    implementation("com.google.firebase:firebase-functions")
 
     // Glide
     implementation("com.github.bumptech.glide:glide:4.16.0")

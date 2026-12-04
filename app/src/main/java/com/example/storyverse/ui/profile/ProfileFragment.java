@@ -1,6 +1,7 @@
 
 package com.example.storyverse.ui.profile;
 
+import android.content.Context;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.LayoutInflater;
@@ -15,11 +16,24 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.fragment.app.Fragment;
 import androidx.navigation.NavOptions;
 import androidx.navigation.Navigation;
+import androidx.navigation.fragment.NavHostFragment;
 
 import com.example.storyverse.R;
+import com.example.storyverse.data.local.entity.FavoriteEntity;
+import com.example.storyverse.data.local.entity.ReadingHistoryEntity;
+import com.example.storyverse.data.repository.FavoriteRepository;
+import com.example.storyverse.data.repository.ReadingRepository;
 import com.example.storyverse.data.remote.firebase.FirebaseAuthManager;
+import com.example.storyverse.utils.UserSessionManager;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.auth.UserProfileChangeRequest;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class ProfileFragment extends Fragment {
 
@@ -39,6 +53,7 @@ public class ProfileFragment extends Fragment {
     private TextView tvLogout;
 
     private FirebaseAuthManager authManager;
+    private ExecutorService statsExecutor;
 
     public ProfileFragment() {
     }
@@ -68,6 +83,7 @@ public class ProfileFragment extends Fragment {
         initViews(view);
         loadUserProfile();
         setupClickListeners(view);
+        loadReadingStats();
     }
 
     private void initViews(View view) {
@@ -94,12 +110,15 @@ public class ProfileFragment extends Fragment {
             tvName.setText("Khách");
             tvEmail.setText("Chưa đăng nhập");
             tvAvatar.setText("?");
+            tvEditProfile.setText("Đăng nhập để đồng bộ tiến độ");
+            tvLogout.setText("Thoát chế độ khách");
 
-            tvStoryCount.setText("0");
-            tvChapterCount.setText("0");
-            tvFavoriteCount.setText("0");
+            showUnavailableStats();
             return;
         }
+
+        tvEditProfile.setText("Chỉnh sửa hồ sơ");
+        tvLogout.setText("Đăng xuất");
 
         String displayName = user.getDisplayName();
         String email = user.getEmail();
@@ -115,34 +134,77 @@ public class ProfileFragment extends Fragment {
 
         String initial = displayName.trim().isEmpty()
                 ? "S"
-                : displayName.trim().substring(0, 1).toUpperCase();
+                : displayName.trim().substring(0, 1).toUpperCase(Locale.getDefault());
 
         tvAvatar.setText(initial);
 
-        tvStoryCount.setText("0");
-        tvChapterCount.setText("0");
-        tvFavoriteCount.setText("0");
+        showUnavailableStats();
+    }
+
+    private void showUnavailableStats() {
+        tvStoryCount.setText("—");
+        tvChapterCount.setText("—");
+        tvFavoriteCount.setText("—");
+    }
+
+    private void loadReadingStats() {
+        Context appContext = requireContext().getApplicationContext();
+        String userId = UserSessionManager.getCurrentUserId(appContext);
+        statsExecutor = Executors.newSingleThreadExecutor();
+        statsExecutor.execute(() -> {
+            try {
+                List<ReadingHistoryEntity> history =
+                        new ReadingRepository(appContext).getHistoryByUserId(userId);
+                List<FavoriteEntity> favorites =
+                        new FavoriteRepository(appContext).getFavoritesByUserId(userId);
+
+                Set<String> storyIds = new HashSet<>();
+                Set<String> chapterIds = new HashSet<>();
+                if (history != null) {
+                    for (ReadingHistoryEntity entry : history) {
+                        if (entry == null) continue;
+                        if (entry.getStoryId() != null && !entry.getStoryId().trim().isEmpty()) {
+                            storyIds.add(entry.getStoryId());
+                        }
+                        if (entry.getChapterId() != null && !entry.getChapterId().trim().isEmpty()) {
+                            chapterIds.add(entry.getChapterId());
+                        }
+                    }
+                }
+                int favoriteCount = favorites == null ? 0 : favorites.size();
+                if (isAdded()) {
+                    requireActivity().runOnUiThread(() -> {
+                        if (getView() == null) return;
+                        tvStoryCount.setText(String.valueOf(storyIds.size()));
+                        tvChapterCount.setText(String.valueOf(chapterIds.size()));
+                        tvFavoriteCount.setText(String.valueOf(favoriteCount));
+                    });
+                }
+            } catch (Exception exception) {
+                if (isAdded()) {
+                    requireActivity().runOnUiThread(() -> {
+                        if (getView() != null) showUnavailableStats();
+                    });
+                }
+            }
+        });
     }
 
     private void setupClickListeners(View view) {
 
-        tvEditProfile.setOnClickListener(v -> showEditProfileDialog());
+        tvEditProfile.setOnClickListener(v -> {
+            if (authManager.getCurrentUser() == null) {
+                Navigation.findNavController(v).navigate(
+                        R.id.action_profileFragment_to_loginFragment
+                );
+            } else {
+                showEditProfileDialog();
+            }
+        });
 
-        tvFavorites.setOnClickListener(v ->
-                Toast.makeText(
-                        requireContext(),
-                        "Danh sách truyện yêu thích sẽ được kết nối sau.",
-                        Toast.LENGTH_SHORT
-                ).show()
-        );
+        tvFavorites.setOnClickListener(v -> openLibrary(v, 0));
 
-        tvHistory.setOnClickListener(v ->
-                Toast.makeText(
-                        requireContext(),
-                        "Lịch sử đọc sẽ được kết nối sau.",
-                        Toast.LENGTH_SHORT
-                ).show()
-        );
+        tvHistory.setOnClickListener(v -> openLibrary(v, 2));
 
         tvSettings.setOnClickListener(v ->
                 Navigation.findNavController(v).navigate(
@@ -150,15 +212,23 @@ public class ProfileFragment extends Fragment {
                 )
         );
 
-        tvHelp.setOnClickListener(v ->
-                Toast.makeText(
-                        requireContext(),
-                        "Chức năng hỗ trợ sẽ được triển khai sau.",
-                        Toast.LENGTH_SHORT
-                ).show()
-        );
+        tvHelp.setOnClickListener(v -> showHelpDialog());
 
         tvLogout.setOnClickListener(v -> showLogoutConfirmation(view));
+    }
+
+    private void openLibrary(View source, int tab) {
+        Bundle args = new Bundle();
+        args.putInt("libraryTab", tab);
+        NavHostFragment.findNavController(this).navigate(R.id.libraryFragment, args);
+    }
+
+    private void showHelpDialog() {
+        new AlertDialog.Builder(requireContext())
+                .setTitle("Trợ giúp StoryVerse")
+                .setMessage("Bạn có thể tìm truyện trong Khám phá, lưu truyện vào Yêu thích và xem tiến độ trong Thư viện. Nếu gặp lỗi, hãy thử tải lại khi có kết nối mạng.")
+                .setPositiveButton("Đã hiểu", (dialog, which) -> dialog.dismiss())
+                .show();
     }
 
     private void showEditProfileDialog() {
@@ -233,7 +303,7 @@ public class ProfileFragment extends Fragment {
                     if (task.isSuccessful()) {
                         tvName.setText(updatedName);
                         tvAvatar.setText(
-                                updatedName.substring(0, 1).toUpperCase()
+                                updatedName.substring(0, 1).toUpperCase(Locale.getDefault())
                         );
 
                         Toast.makeText(
@@ -268,6 +338,7 @@ public class ProfileFragment extends Fragment {
 
     private void logout(View view) {
         authManager.signOut();
+        UserSessionManager.endGuestSession(requireContext());
 
         NavOptions navOptions = new NavOptions.Builder()
                 .setPopUpTo(R.id.nav_graph, false)
@@ -278,5 +349,14 @@ public class ProfileFragment extends Fragment {
                 null,
                 navOptions
         );
+    }
+
+    @Override
+    public void onDestroyView() {
+        if (statsExecutor != null) {
+            statsExecutor.shutdownNow();
+            statsExecutor = null;
+        }
+        super.onDestroyView();
     }
 }

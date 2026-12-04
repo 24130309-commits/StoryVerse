@@ -94,6 +94,22 @@ public class CommentRepository {
         executorService.execute(() -> callback.accept(commentDao.getAllRootComments()));
     }
 
+    public void getRootCommentsByStoryAsync(
+            String storyId,
+            java.util.function.Consumer<List<CommentEntity>> callback
+    ) {
+        if (storyId == null || storyId.trim().isEmpty() || callback == null) {
+            return;
+        }
+        executorService.execute(() -> callback.accept(
+                commentDao.getRootCommentsByStory(storyId.trim())
+        ));
+    }
+
+    public void close() {
+        executorService.shutdown();
+    }
+
     public interface CommentsCallback {
         void onCommentsReceived(List<CommentEntity> comments);
     }

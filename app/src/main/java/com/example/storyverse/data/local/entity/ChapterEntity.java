@@ -31,6 +31,7 @@ public class ChapterEntity {
     private long updatedAt;
 
     private String contentStoragePath;
+    private String dataSource;
 
     public ChapterEntity() {
     }
@@ -133,6 +134,14 @@ public class ChapterEntity {
 
     public String getContentStoragePath() {
         return contentStoragePath;
+    }
+
+    public String getDataSource() {
+        return dataSource;
+    }
+
+    public void setDataSource(String dataSource) {
+        this.dataSource = dataSource;
     }
 
     public void setContentStoragePath(String contentStoragePath) {

@@ -26,10 +26,14 @@ import com.example.storyverse.data.local.entity.CategoryEntity;
 import com.example.storyverse.data.local.entity.SearchHistoryEntity;
 import com.example.storyverse.data.local.entity.StoryEntity;
 import com.example.storyverse.data.repository.SearchHistoryRepository;
+import com.example.storyverse.data.repository.FavoriteRepository;
+import com.example.storyverse.data.repository.ReadingRepository;
 import com.example.storyverse.data.repository.StoryRepository;
+import com.example.storyverse.utils.UserSessionManager;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
+import com.google.android.material.button.MaterialButton;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -40,6 +44,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class HomeFragment extends Fragment {
 
@@ -47,6 +53,8 @@ public class HomeFragment extends Fragment {
     private static final String ARG_STORY_ID = "storyId";
 
     private static final int MAX_FEATURED_STORIES = 5;
+    // Keep Home curated and avoid measuring dozens of nested RecyclerView rows at once.
+    private static final int MAX_HOME_RECOMMENDATIONS = 12;
     private static final int CATEGORY_PAGE_SIZE = 50;
 
     private RecyclerView rvFeaturedStories;
@@ -68,8 +76,10 @@ public class HomeFragment extends Fragment {
     private ProgressBar progressHome;
 
     private TextView tvSectionListTitle;
+    private MaterialButton btnRetryHome;
 
     private MaterialCardView cardSearchBar;
+    private MaterialCardView cardAiAssistant;
 
     private List<StoryEntity> allStoriesCache = new ArrayList<>();
     private List<StoryEntity> recommendationStoriesCache = new ArrayList<>();
@@ -78,6 +88,7 @@ public class HomeFragment extends Fragment {
     private final Set<String> featuredStoryIds = new HashSet<>();
 
     private String selectedCategoryId = "";
+    private ExecutorService guestMigrationExecutor;
 
     @Nullable
     @Override
@@ -104,9 +115,34 @@ public class HomeFragment extends Fragment {
         setupRecyclerViews();
         setupSearchHistoryDatabase();
         setupListeners();
+        migrateGuestDataForSignedInUser();
 
         showLoading();
         loadStoryData();
+    }
+
+    private void migrateGuestDataForSignedInUser() {
+        String signedInUserId = UserSessionManager.getCurrentUserId(requireContext());
+        String guestUserId = UserSessionManager.getStoredGuestUserId(requireContext());
+        if (signedInUserId == null || signedInUserId.startsWith("guest_")
+                || guestUserId == null || guestUserId.trim().isEmpty()
+                || guestUserId.equals(signedInUserId)) return;
+
+        guestMigrationExecutor = Executors.newSingleThreadExecutor();
+        ExecutorService migrationExecutor = guestMigrationExecutor;
+        android.content.Context appContext = requireContext().getApplicationContext();
+        migrationExecutor.execute(() -> {
+            try {
+                new FavoriteRepository(appContext).migrateGuestFavorites(
+                        guestUserId, signedInUserId);
+                new ReadingRepository(appContext).migrateGuestReadingData(
+                        guestUserId, signedInUserId);
+            } catch (Exception error) {
+                Log.e(TAG, "Could not migrate guest reading data", error);
+            } finally {
+                migrationExecutor.shutdown();
+            }
+        });
     }
 
     // =====================================================
@@ -128,8 +164,10 @@ public class HomeFragment extends Fragment {
         progressHome = view.findViewById(R.id.progressHome);
 
         tvSectionListTitle = view.findViewById(R.id.tvSectionListTitle);
+        btnRetryHome = view.findViewById(R.id.btnRetryHome);
 
         cardSearchBar = view.findViewById(R.id.cardSearchBar);
+        cardAiAssistant = view.findViewById(R.id.cardAiAssistant);
     }
 
     // =====================================================
@@ -476,7 +514,7 @@ public class HomeFragment extends Fragment {
         if (selectedCategoryId.isEmpty()) {
 
             verticalAdapter.setStories(
-                    new ArrayList<>(recommendationStoriesCache)
+                    previewStories(recommendationStoriesCache)
             );
 
             tvSectionListTitle.setText("Đề xuất cho bạn");
@@ -789,7 +827,7 @@ public class HomeFragment extends Fragment {
             tvSectionListTitle.setText("Đề xuất cho bạn");
 
             verticalAdapter.setStories(
-                    new ArrayList<>(recommendationStoriesCache)
+                    previewStories(recommendationStoriesCache)
             );
 
             showContentState(recommendationStoriesCache.isEmpty());
@@ -845,7 +883,7 @@ public class HomeFragment extends Fragment {
                                 )
                         );
 
-                        verticalAdapter.setStories(filteredStories);
+                        verticalAdapter.setStories(previewStories(filteredStories));
 
                         showContentState(filteredStories.isEmpty());
                     }
@@ -874,14 +912,31 @@ public class HomeFragment extends Fragment {
         );
     }
 
+    private List<StoryEntity> previewStories(List<StoryEntity> stories) {
+        if (stories == null || stories.size() <= MAX_HOME_RECOMMENDATIONS) {
+            return stories == null ? new ArrayList<>() : new ArrayList<>(stories);
+        }
+        return new ArrayList<>(stories.subList(0, MAX_HOME_RECOMMENDATIONS));
+    }
+
     // =====================================================
     // SỰ KIỆN
     // =====================================================
 
     private void setupListeners() {
 
+        btnRetryHome.setOnClickListener(v -> {
+            showLoading();
+            loadStoryData();
+        });
+
         cardSearchBar.setOnClickListener(v ->
                 openSearchFragmentWithKeyword("")
+        );
+
+        cardAiAssistant.setOnClickListener(v ->
+                NavHostFragment.findNavController(this)
+                        .navigate(R.id.action_homeFragment2_to_aiFragment)
         );
 
         chipGroupGenre.setOnCheckedStateChangeListener(
@@ -1001,5 +1056,14 @@ public class HomeFragment extends Fragment {
                     Toast.LENGTH_SHORT
             ).show();
         }
+    }
+
+    @Override
+    public void onDestroyView() {
+        if (guestMigrationExecutor != null) {
+            guestMigrationExecutor.shutdown();
+            guestMigrationExecutor = null;
+        }
+        super.onDestroyView();
     }
 }

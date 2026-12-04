@@ -4,25 +4,29 @@
     <color name="white">#FFFFFFFF</color>
 
     <!-- Brand -->
-    <color name="primary">#6842B8</color>
-    <color name="primary_light">#8B6BD1</color>
-    <color name="primary_dark">#50318F</color>
+    <color name="primary">#5B3B9E</color>
+    <color name="primary_light">#8062C4</color>
+    <color name="primary_dark">#442B78</color>
+    <color name="on_primary">#FFFFFFFF</color>
 
     <!-- Background -->
-    <color name="background">#F8F7FA</color>
-    <color name="surface">#FFFFFF</color>
-    <color name="surface_variant">#F5F1FC</color>
+    <color name="background">#F7F5F2</color>
+    <color name="surface">#FFFFFFFF</color>
+    <color name="surface_variant">#F2EDF9</color>
 
     <!-- Text -->
     <color name="text_primary">#24212B</color>
     <color name="text_secondary">#77727F</color>
 
     <!-- Border and feedback -->
-    <color name="border">#EAE6F0</color>
-    <color name="ripple_light">#266842B8</color>
-    <color name="ripple_dark">#338B6BD1</color>
+    <color name="border">#E6E0EA</color>
+    <color name="ripple_light">#265B3B9E</color>
+    <color name="ripple_dark">#338062C4</color>
 
     <color name="success">#2E9D68</color>
     <color name="warning">#E6A23C</color>
+    <color name="warning_container">#FFF4DE</color>
+    <color name="warning_text">#8A5A00</color>
     <color name="error">#D94F64</color>
+    <color name="error_container">#FCEFF1</color>
 </resources>

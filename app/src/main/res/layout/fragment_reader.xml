@@ -6,7 +6,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="#F8F7FA"
+    android:background="@color/background"
     tools:context=".ui.reader.ReaderFragment">
 
     <!-- Reader header -->
@@ -32,7 +32,7 @@
             android:contentDescription="Quay lại"
             android:padding="11dp"
             android:src="@drawable/ic_reader_back"
-            android:tint="#24212B" />
+            app:tint="@color/text_primary" />
 
         <LinearLayout
             android:layout_width="0dp"
@@ -48,7 +48,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="Đang đọc truyện"
-                android:textColor="#24212B"
+                android:textColor="@color/text_primary"
                 android:textSize="15sp"
                 android:fontFamily="sans"
                 android:textStyle="bold" />
@@ -58,7 +58,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"
                 android:text="KHÔNG GIAN ĐỌC STORYVERSE"
-                android:textColor="#8B6BD1"
+                android:textColor="@color/primary_light"
                 android:textSize="9sp"
                 android:letterSpacing="0.08"
                 android:textStyle="bold" />
@@ -73,7 +73,18 @@
             android:contentDescription="Mở danh sách chương"
             android:padding="11dp"
             android:src="@drawable/ic_reader_chapters"
-            android:tint="#6842B8" />
+            app:tint="@color/primary" />
+
+        <ImageButton
+            android:id="@+id/btn_reader_ai"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="2dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Hỏi trợ lý về truyện đang đọc"
+            android:padding="10dp"
+            android:src="@drawable/ic_reader_ai"
+            app:tint="@color/primary" />
 
         <ImageButton
             android:id="@+id/btn_reader_settings"
@@ -84,7 +95,7 @@
             android:contentDescription="Cài đặt đọc"
             android:padding="11dp"
             android:src="@drawable/ic_reader_settings"
-            android:tint="#514B67" />
+            app:tint="@color/text_primary" />
 
     </LinearLayout>
 
@@ -99,8 +110,8 @@
         android:layout_marginEnd="18dp"
         android:max="100"
         android:progress="0"
-        android:progressBackgroundTint="#EAE6F0"
-        android:progressTint="#6842B8" />
+        android:progressBackgroundTint="@color/border"
+        android:progressTint="@color/primary" />
 
     <!-- Reader content -->
     <FrameLayout
@@ -131,13 +142,13 @@
                     android:id="@+id/tv_chapter_number"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:background="#F0EAFB"
+                    android:background="@color/surface_variant"
                     android:paddingStart="13dp"
                     android:paddingTop="7dp"
                     android:paddingEnd="13dp"
                     android:paddingBottom="7dp"
                     android:text="CHƯƠNG 1"
-                    android:textColor="#6842B8"
+                    android:textColor="@color/primary"
                     android:textSize="11sp"
                     android:textStyle="bold"
                     android:letterSpacing="0.06" />
@@ -148,7 +159,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="18dp"
                     android:text="Tên chương"
-                    android:textColor="#24212B"
+                    android:textColor="@color/text_primary"
                     android:textSize="26sp"
                     android:fontFamily="serif"
                     android:textStyle="bold"
@@ -159,7 +170,7 @@
                     android:layout_height="3dp"
                     android:layout_marginTop="22dp"
                     android:layout_marginBottom="28dp"
-                    android:background="#8B6BD1" />
+                    android:background="@color/primary_light" />
 
                 <TextView
                     android:id="@+id/tv_chapter_content"
@@ -168,7 +179,7 @@
                     android:fontFamily="serif"
                     android:lineSpacingExtra="9dp"
                     android:text="Nội dung chương truyện sẽ được hiển thị ở đây."
-                    android:textColor="#34313D"
+                    android:textColor="@color/text_primary"
                     android:textSize="17sp"
                     android:breakStrategy="high_quality"
                     android:hyphenationFrequency="normal"
@@ -183,7 +194,7 @@
                     android:autoLink="web"
                     android:linksClickable="true"
                     android:lineSpacingExtra="3dp"
-                    android:textColor="#77727F"
+                    android:textColor="@color/text_secondary"
                     android:textSize="11sp"
                     android:visibility="gone" />
 
@@ -198,7 +209,7 @@
             android:gravity="center"
             android:orientation="vertical"
             android:padding="24dp"
-            android:background="#F8F7FA"
+            android:background="@color/background"
             android:visibility="gone">
 
             <ProgressBar
@@ -206,14 +217,14 @@
                 android:layout_width="46dp"
                 android:layout_height="46dp"
                 android:indeterminate="true"
-                android:indeterminateTint="#6842B8" />
+                android:indeterminateTint="@color/primary" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
                 android:text="Đang tải nội dung chương..."
-                android:textColor="#77727F"
+                android:textColor="@color/text_secondary"
                 android:textSize="14sp" />
 
         </LinearLayout>
@@ -226,7 +237,7 @@
             android:gravity="center"
             android:orientation="vertical"
             android:padding="32dp"
-            android:background="#F8F7FA"
+            android:background="@color/background"
             android:visibility="gone">
 
             <ImageView
@@ -234,7 +245,7 @@
                 android:layout_height="64dp"
                 android:src="@android:drawable/ic_dialog_info"
                 android:contentDescription="Thông báo"
-                android:tint="#8B6BD1" />
+                app:tint="@color/primary_light" />
 
             <TextView
                 android:id="@+id/tv_reader_state_message"
@@ -243,7 +254,7 @@
                 android:layout_marginTop="16dp"
                 android:gravity="center"
                 android:text="Không thể tải nội dung truyện."
-                android:textColor="#514B67"
+                android:textColor="@color/text_primary"
                 android:textSize="15sp" />
 
             <com.google.android.material.button.MaterialButton
@@ -253,11 +264,11 @@
                 android:layout_marginTop="20dp"
                 android:text="Thử lại"
                 android:textAllCaps="false"
-                android:textColor="#FFFFFF"
+                android:textColor="@color/surface"
                 android:textSize="14sp"
                 android:textStyle="bold"
                 app:cornerRadius="14dp"
-                app:backgroundTint="#6842B8" />
+                app:backgroundTint="@color/primary" />
 
         </LinearLayout>
 
@@ -275,7 +286,7 @@
         android:paddingTop="10dp"
         android:paddingEnd="14dp"
         android:paddingBottom="10dp"
-        android:background="#FFFFFF"
+        android:background="@color/surface"
         android:elevation="6dp">
 
         <com.google.android.material.button.MaterialButton
@@ -285,13 +296,13 @@
             android:layout_weight="1"
             android:text="‹  Chương trước"
             android:textAllCaps="false"
-            android:textColor="#6842B8"
+            android:textColor="@color/primary"
             android:textSize="13sp"
             android:textStyle="bold"
             app:cornerRadius="14dp"
-            app:strokeColor="#6842B8"
+            app:strokeColor="@color/primary"
             app:strokeWidth="1dp"
-            app:backgroundTint="#FFFFFF" />
+            app:backgroundTint="@color/surface" />
 
         <TextView
             android:id="@+id/tv_chapter_progress"
@@ -299,7 +310,7 @@
             android:layout_height="wrap_content"
             android:gravity="center"
             android:text="1 / 10"
-            android:textColor="#77727F"
+            android:textColor="@color/text_secondary"
             android:textSize="12sp"
             android:textStyle="bold" />
 
@@ -310,11 +321,11 @@
             android:layout_weight="1"
             android:text="Chương sau  ›"
             android:textAllCaps="false"
-            android:textColor="#FFFFFF"
+            android:textColor="@color/surface"
             android:textSize="13sp"
             android:textStyle="bold"
             app:cornerRadius="14dp"
-            app:backgroundTint="#6842B8" />
+            app:backgroundTint="@color/primary" />
 
     </LinearLayout>
 

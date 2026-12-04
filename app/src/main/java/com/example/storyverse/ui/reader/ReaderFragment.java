@@ -20,6 +20,7 @@ import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.navigation.NavController;
@@ -51,7 +52,6 @@ public class ReaderFragment extends Fragment {
     private static final String KEY_BACKGROUND = "background";
     private static final String KEY_LINE_SPACING = "line_spacing_extra";
 
-    private static final int PRIMARY_COLOR = Color.parseColor("#7564E8");
     private static final int BUTTON_TEXT_COLOR = Color.WHITE;
     private static final float DISABLED_ALPHA = 0.45f;
 
@@ -76,6 +76,7 @@ public class ReaderFragment extends Fragment {
 
     private ImageButton btnBack;
     private ImageButton btnChapterList;
+    private ImageButton btnReaderAi;
     private ImageButton btnReaderSettings;
 
     private Button btnPreviousChapter;
@@ -116,6 +117,7 @@ public class ReaderFragment extends Fragment {
     private int pendingScrollPosition;
     private int lastSavedPosition = -1;
     private int lastSavedProgress = -1;
+    private int primaryColor;
 
     private boolean shouldRestoreScroll;
     private boolean isRestoringScroll;
@@ -151,8 +153,15 @@ public class ReaderFragment extends Fragment {
             @Nullable Bundle savedInstanceState
     ) {
         super.onViewCreated(view, savedInstanceState);
+        progressLoaded = false;
+        progressLoadRequested = false;
+        chaptersLoaded = false;
+        isRestoringScroll = false;
+        lastSavedPosition = -1;
+        lastSavedProgress = -1;
 
         initViews(view);
+        primaryColor = ContextCompat.getColor(requireContext(), R.color.primary);
 
         readerPreferences = requireContext().getSharedPreferences(
                 PREF_READER_SETTINGS,
@@ -186,6 +195,7 @@ public class ReaderFragment extends Fragment {
     private void initViews(View view) {
         btnBack = view.findViewById(R.id.btn_back);
         btnChapterList = view.findViewById(R.id.btn_chapter_list);
+        btnReaderAi = view.findViewById(R.id.btn_reader_ai);
         btnReaderSettings = view.findViewById(R.id.btn_reader_settings);
 
         btnPreviousChapter = view.findViewById(R.id.btn_previous_chapter);
@@ -246,6 +256,12 @@ public class ReaderFragment extends Fragment {
     private void buildAttribution() {
         StringBuilder attribution = new StringBuilder();
 
+        if ("STORYVERSE_MOCK".equals(currentStorySource)
+                || (currentStorySource != null
+                && currentStorySource.startsWith("STORYVERSE_MOCK"))) {
+            attribution.append("Nội dung hư cấu dùng cho đồ án STORYVERSE.");
+        }
+
         if (hasText(currentStoryAuthor)) {
             attribution.append("Tác giả: ")
                     .append(currentStoryAuthor.trim());
@@ -294,7 +310,7 @@ public class ReaderFragment extends Fragment {
     }
 
     private void setupButtonAppearance() {
-        ColorStateList tint = ColorStateList.valueOf(PRIMARY_COLOR);
+        ColorStateList tint = ColorStateList.valueOf(primaryColor);
 
         btnPreviousChapter.setBackgroundTintList(tint);
         btnNextChapter.setBackgroundTintList(tint);
@@ -317,6 +333,22 @@ public class ReaderFragment extends Fragment {
         });
 
         btnChapterList.setOnClickListener(v -> showChapterList());
+
+        btnReaderAi.setOnClickListener(v -> {
+            if (currentStoryId == null || currentStoryId.trim().isEmpty()) return;
+            saveCurrentReadingState();
+            Bundle arguments = new Bundle();
+            arguments.putString("storyId", currentStoryId);
+            arguments.putString("storyTitle", currentStoryTitle);
+            ChapterEntity currentChapter = readerViewModel.getCurrentChapter().getValue();
+            if (currentChapter != null) {
+                arguments.putString("chapterId", currentChapter.getChapterId());
+            }
+            Navigation.findNavController(v).navigate(
+                    R.id.action_readerFragment_to_aiFragment,
+                    arguments
+            );
+        });
 
         btnPreviousChapter.setOnClickListener(v -> {
             if (!canGoPrevious || !progressLoaded) {
@@ -957,10 +989,10 @@ public class ReaderFragment extends Fragment {
                             : Color.parseColor("#77758A")
             );
 
-            tvReaderAttribution.setLinkTextColor(PRIMARY_COLOR);
+            tvReaderAttribution.setLinkTextColor(primaryColor);
         }
 
-        tvChapterNumber.setTextColor(PRIMARY_COLOR);
+        tvChapterNumber.setTextColor(primaryColor);
 
         int iconColor = currentBackground.equals("dark")
                 ? Color.WHITE
@@ -1083,7 +1115,7 @@ public class ReaderFragment extends Fragment {
         }
 
         button.setBackgroundTintList(
-                ColorStateList.valueOf(PRIMARY_COLOR)
+                ColorStateList.valueOf(primaryColor)
         );
 
         button.setTextColor(BUTTON_TEXT_COLOR);

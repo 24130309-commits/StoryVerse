@@ -8,6 +8,7 @@ import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.Query;
 import com.google.firebase.firestore.QuerySnapshot;
+import com.google.firebase.firestore.Source;
 import com.google.firebase.storage.FirebaseStorage;
 
 import java.nio.charset.StandardCharsets;
@@ -15,6 +16,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Comparator;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class ChapterFirestoreDataSource {
 
@@ -23,6 +27,9 @@ public class ChapterFirestoreDataSource {
     private static final int FIRESTORE_INLINE_CONTENT_LIMIT = 700 * 1024;
     private static final long MAX_CHAPTER_DOWNLOAD_BYTES = 25L * 1024L * 1024L;
     private static final String STORAGE_FOLDER = "chapter_contents";
+    private static final Pattern CHAPTER_NUMBER_PATTERN = Pattern.compile(
+            "(?i)(?:chapter|chap|ch|chương|chuong)[\\s._-]*(\\d+)"
+    );
 
     private final FirestoreManager firestoreManager;
 
@@ -114,19 +121,41 @@ public class ChapterFirestoreDataSource {
         }
 
         String validStoryId = storyId.trim();
-        Query query = firestoreManager
-                .getCollection("stories/" + validStoryId + "/chapters")
-                .orderBy("chapterNumber", Query.Direction.ASCENDING);
-
         boolean isSignedIn = FirebaseAuth.getInstance().getCurrentUser() != null;
+        com.google.firebase.firestore.CollectionReference chapterCollection = firestoreManager
+                .getCollection("stories/" + validStoryId + "/chapters");
+        Query query = isSignedIn
+                ? chapterCollection
+                : chapterCollection.orderBy("chapterNumber", Query.Direction.ASCENDING);
         if (!isSignedIn) {
             query = query.whereLessThanOrEqualTo("chapterNumber", GUEST_PREVIEW_CHAPTERS);
         }
 
-        query.get()
+        // Room is the offline cache. A server-only read keeps an empty local
+        // Firestore cache from being mistaken for a genuinely empty chapter list.
+        query.get(Source.SERVER)
                 .addOnSuccessListener(snapshot -> {
                     List<ChapterEntity> chapters = convertDocuments(validStoryId, snapshot);
-                    loadStoredContents(chapters, callback);
+                    if (isSignedIn || chapters.size() >= GUEST_PREVIEW_CHAPTERS) {
+                        loadStoredContents(chapters, callback);
+                        return;
+                    }
+
+                    // Legacy documents can store the chapter ordinal as text or
+                    // only in title/document ID. Numeric Firestore filters omit
+                    // those records, so fall back to the subcollection only when
+                    // the normal preview query cannot supply all three chapters.
+                    chapterCollection.get(Source.SERVER)
+                            .addOnSuccessListener(allDocuments -> {
+                                List<ChapterEntity> legacyPreview =
+                                        convertDocuments(validStoryId, allDocuments);
+                                legacyPreview.removeIf(chapter ->
+                                        chapter.getChapterNumber() > GUEST_PREVIEW_CHAPTERS);
+                                legacyPreview.sort(Comparator.comparingInt(
+                                        ChapterEntity::getChapterNumber));
+                                loadStoredContents(legacyPreview, callback);
+                            })
+                            .addOnFailureListener(error -> notifyFailure(callback, error));
                 })
                 .addOnFailureListener(error -> notifyFailure(callback, error));
     }
@@ -194,37 +223,86 @@ public class ChapterFirestoreDataSource {
     ) {
         if (document == null || !document.exists()) return null;
 
+        String dataSource = document.getString("dataSource");
+
         String storedStoryId = document.getString("storyId");
         if (isValidId(storedStoryId) && !storyId.equals(storedStoryId.trim())) return null;
 
-        int chapterNumber = getInt(document, "chapterNumber");
+        int chapterNumber = getChapterNumber(document);
         if (chapterNumber < 1) return null;
 
-        String chapterId = document.getString("chapterId");
+        String chapterId = getString(document, "chapterId");
         if (!isValidId(chapterId)) chapterId = document.getId();
+
+        String title = getString(document, "title");
+        if (!isValidId(title)) title = "Chương " + chapterNumber;
+        String content = getString(document, "content");
 
         ChapterEntity chapter = new ChapterEntity(
                 chapterId,
                 storyId,
                 chapterNumber,
-                defaultString(document.getString("title")),
-                defaultString(document.getString("content")),
+                title.trim(),
+                content,
                 Math.max(getInt(document, "wordCount"), 0),
                 getLong(document, "publishedAt"),
                 getLong(document, "createdAt"),
                 getLong(document, "updatedAt")
         );
-        chapter.setContentStoragePath(document.getString("contentStoragePath"));
+        chapter.setContentStoragePath(getString(document, "contentStoragePath"));
+        chapter.setDataSource(dataSource);
         return chapter;
     }
 
-    private String defaultString(String value) {
-        return value == null ? "" : value;
+    private int getChapterNumber(DocumentSnapshot document) {
+        String[] fields = {
+                "chapterNumber", "chapter_number", "chapterNo",
+                "chapterIndex", "chapter_index", "orderIndex", "sequence", "number"
+        };
+        for (String field : fields) {
+            int value = parsePositiveInt(document.get(field));
+            if (value > 0) return value;
+        }
+
+        // Legacy chapter documents may store the ordinal only in their title or ID.
+        int fromTitle = parseOrdinal(document.getString("title"));
+        if (fromTitle > 0) return fromTitle;
+        return parseOrdinal(document.getId());
+    }
+
+    private int parsePositiveInt(Object value) {
+        if (value instanceof Number) {
+            double numericValue = ((Number) value).doubleValue();
+            if (numericValue >= 1 && numericValue <= Integer.MAX_VALUE
+                    && numericValue == Math.rint(numericValue)) {
+                return (int) numericValue;
+            }
+            return 0;
+        }
+        if (value instanceof String) {
+            try {
+                return Math.max(0, Integer.parseInt(((String) value).trim()));
+            } catch (NumberFormatException ignored) {
+                return 0;
+            }
+        }
+        return 0;
+    }
+
+    private int parseOrdinal(String value) {
+        if (value == null) return 0;
+        Matcher matcher = CHAPTER_NUMBER_PATTERN.matcher(value);
+        if (matcher.find()) return parsePositiveInt(matcher.group(1));
+        return 0;
+    }
+
+    private String getString(DocumentSnapshot document, String field) {
+        Object value = document.get(field);
+        return value instanceof String ? (String) value : "";
     }
 
     private int getInt(DocumentSnapshot document, String field) {
-        Object value = document.get(field);
-        return value instanceof Number ? ((Number) value).intValue() : 0;
+        return parsePositiveInt(document.get(field));
     }
 
     private long getLong(DocumentSnapshot document, String field) {

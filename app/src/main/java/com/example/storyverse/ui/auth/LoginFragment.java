@@ -7,6 +7,8 @@ import android.util.Patterns;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.KeyEvent;
+import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.TextView;
@@ -20,6 +22,7 @@ import androidx.navigation.Navigation;
 
 import com.example.storyverse.R;
 import com.example.storyverse.data.remote.firebase.FirebaseAuthManager;
+import com.example.storyverse.utils.UserSessionManager;
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException;
 import com.google.firebase.auth.FirebaseAuthInvalidUserException;
 
@@ -29,6 +32,7 @@ public class LoginFragment extends Fragment {
     private EditText etPassword;
     private Button btnLogin;
     private TextView tvRegister;
+    private TextView tvForgotPassword;
 
     private FirebaseAuthManager authManager;
 
@@ -57,13 +61,61 @@ public class LoginFragment extends Fragment {
         etPassword = view.findViewById(R.id.etPassword);
         btnLogin = view.findViewById(R.id.btnLogin);
         tvRegister = view.findViewById(R.id.tvRegister);
+        tvForgotPassword = view.findViewById(R.id.tvForgotPassword);
 
         btnLogin.setOnClickListener(v -> handleLogin());
+        etPassword.setOnEditorActionListener((field, actionId, event) -> {
+            boolean submit = actionId == EditorInfo.IME_ACTION_DONE
+                    || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER
+                    && event.getAction() == KeyEvent.ACTION_UP);
+            if (submit) {
+                handleLogin();
+                return true;
+            }
+            return false;
+        });
 
         tvRegister.setOnClickListener(v ->
                 Navigation.findNavController(v)
                         .navigate(R.id.action_loginFragment_to_registerFragment)
         );
+        tvForgotPassword.setOnClickListener(v -> sendPasswordReset());
+        view.findViewById(R.id.btnContinueAsGuest).setOnClickListener(v -> {
+            UserSessionManager.beginGuestSession(requireContext());
+            NavOptions options = new NavOptions.Builder()
+                    .setPopUpTo(R.id.loginFragment, true)
+                    .build();
+            Navigation.findNavController(v).navigate(
+                    R.id.action_loginFragment_to_homeAsGuest,
+                    null,
+                    options
+            );
+        });
+    }
+
+    private void sendPasswordReset() {
+        String email = etEmail.getText().toString().trim();
+        if (TextUtils.isEmpty(email)) {
+            etEmail.setError("Nhập email để nhận liên kết đặt lại mật khẩu");
+            etEmail.requestFocus();
+            return;
+        }
+        if (!Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+            etEmail.setError("Email không đúng định dạng");
+            etEmail.requestFocus();
+            return;
+        }
+
+        tvForgotPassword.setEnabled(false);
+        authManager.getAuth().sendPasswordResetEmail(email)
+                .addOnCompleteListener(task -> {
+                    if (!isAdded()) return;
+                    tvForgotPassword.setEnabled(true);
+                    Toast.makeText(requireContext(), task.isSuccessful()
+                                    ? "Nếu tài khoản tồn tại, liên kết đặt lại đã được gửi đến email của bạn."
+                                    : "Không thể gửi liên kết. Kiểm tra kết nối và thử lại.",
+                            Toast.LENGTH_LONG).show();
+                });
     }
 
     private void handleLogin() {
@@ -105,12 +157,7 @@ public class LoginFragment extends Fragment {
         }
 
         btnLogin.setEnabled(false);
-
-        Toast.makeText(
-                requireContext(),
-                "Đang xác thực...",
-                Toast.LENGTH_SHORT
-        ).show();
+        btnLogin.setText("Đang xác thực…");
 
         authManager.login(email, password, task -> {
 
@@ -119,6 +166,7 @@ public class LoginFragment extends Fragment {
             }
 
             btnLogin.setEnabled(true);
+            btnLogin.setText("Đăng nhập");
 
             if (task.isSuccessful()) {
 

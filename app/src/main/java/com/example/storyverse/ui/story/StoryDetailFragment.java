@@ -1,4 +1,3 @@
-
 package com.example.storyverse.ui.story;
 
 import android.graphics.drawable.Drawable;
@@ -13,7 +12,6 @@ import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.ProgressBar;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -30,6 +28,8 @@ import com.bumptech.glide.request.RequestListener;
 import com.bumptech.glide.request.target.Target;
 import com.example.storyverse.R;
 import com.example.storyverse.adapter.ChapterAdapter;
+import com.example.storyverse.data.local.database.StoryVerseDatabase;
+import com.example.storyverse.data.local.entity.AuthorEntity;
 import com.example.storyverse.data.local.entity.ChapterEntity;
 import com.example.storyverse.data.local.entity.FavoriteEntity;
 import com.example.storyverse.data.local.entity.StoryEntity;
@@ -37,10 +37,12 @@ import com.example.storyverse.data.repository.ChapterRepository;
 import com.example.storyverse.data.repository.FavoriteRepository;
 import com.example.storyverse.data.repository.StoryRepository;
 import com.example.storyverse.utils.UserSessionManager;
+import com.google.android.material.snackbar.Snackbar;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -56,6 +58,7 @@ public class StoryDetailFragment extends Fragment {
     private TextView tvStats;
     private TextView tvDescription;
     private TextView tvChapterCount;
+    private TextView tvChapterAccessNote;
     private TextView tvChapterEmpty;
     private TextView tvChapterError;
 
@@ -66,6 +69,7 @@ public class StoryDetailFragment extends Fragment {
     private ImageButton btnBack;
     private ImageButton btnFavorite;
     private Button btnReadNow;
+    private Button btnOpenDiscussion;
 
     private RecyclerView rvChapters;
 
@@ -82,6 +86,12 @@ public class StoryDetailFragment extends Fragment {
             new Handler(Looper.getMainLooper());
 
     private String storyId;
+    private StoryEntity currentStory;
+    private String currentAuthorName;
+
+    private boolean storyRequestedFromRemote = false;
+    private boolean gutendaxImportStarted = false;
+    private long lastNavigationTime = 0L;
 
     private boolean isFav = false;
     private boolean isFavoriteRequestRunning = false;
@@ -129,13 +139,15 @@ public class StoryDetailFragment extends Fragment {
 
         setupChapterList();
         setupListeners(view);
+        tvChapterAccessNote.setOnClickListener(v ->
+                Navigation.findNavController(v).navigate(
+                        R.id.action_storyDetailFragment_to_loginFragment
+                )
+        );
 
         if (storyId == null || storyId.trim().isEmpty()) {
-            Toast.makeText(
-                    requireContext(),
-                    "Không tìm thấy mã truyện",
-                    Toast.LENGTH_SHORT
-            ).show();
+            showError("Không tìm thấy mã truyện.", null);
+            btnReadNow.setEnabled(false);
             return;
         }
 
@@ -152,6 +164,7 @@ public class StoryDetailFragment extends Fragment {
         tvDescription = view.findViewById(R.id.tvStoryDescription);
 
         tvChapterCount = view.findViewById(R.id.tvChapterCount);
+        tvChapterAccessNote = view.findViewById(R.id.tvChapterAccessNote);
         tvChapterEmpty = view.findViewById(R.id.tvChapterEmpty);
         tvChapterError = view.findViewById(R.id.tvChapterError);
 
@@ -162,6 +175,7 @@ public class StoryDetailFragment extends Fragment {
         btnBack = view.findViewById(R.id.btnBack);
         btnFavorite = view.findViewById(R.id.btnFavorite);
         btnReadNow = view.findViewById(R.id.btnReadNow);
+        btnOpenDiscussion = view.findViewById(R.id.btnOpenDiscussion);
 
         rvChapters = view.findViewById(R.id.rvChapters);
     }
@@ -187,6 +201,19 @@ public class StoryDetailFragment extends Fragment {
 
         btnReadNow.setOnClickListener(v -> openReader(null));
 
+        btnOpenDiscussion.setOnClickListener(v -> {
+            if (storyId == null || storyId.trim().isEmpty()) {
+                Snackbar.make(v, "Không tìm thấy mã truyện.", Snackbar.LENGTH_SHORT).show();
+                return;
+            }
+            Bundle arguments = new Bundle();
+            arguments.putString(ARG_STORY_ID, storyId);
+            Navigation.findNavController(v).navigate(
+                    R.id.action_storyDetailFragment_to_communityFragment,
+                    arguments
+            );
+        });
+
         tvChapterError.setOnClickListener(v -> loadChapters());
     }
 
@@ -196,72 +223,158 @@ public class StoryDetailFragment extends Fragment {
                 StoryEntity localStory =
                         storyRepository.getStoryById(storyId);
 
+                String authorName = resolveAuthorName(localStory);
+
                 mainHandler.post(() -> {
                     if (!isAdded() || getView() == null) {
                         return;
                     }
 
                     if (localStory != null) {
-                        bindStoryData(localStory);
+                        bindStoryData(localStory, authorName);
                     } else {
-                        Toast.makeText(
-                                requireContext(),
-                                "Không tìm thấy dữ liệu truyện",
-                                Toast.LENGTH_SHORT
-                        ).show();
+                        fetchStoryFromRemote();
                     }
                 });
 
             } catch (Exception e) {
-                mainHandler.post(() -> {
-                    if (!isAdded() || getView() == null) {
-                        return;
-                    }
-
-                    Toast.makeText(
-                            requireContext(),
-                            "Không thể tải thông tin truyện",
-                            Toast.LENGTH_SHORT
-                    ).show();
-                });
+                mainHandler.post(() -> showError(
+                        "Không thể tải thông tin truyện.",
+                        this::loadStoryDetail
+                ));
             }
         });
     }
 
-    private void bindStoryData(StoryEntity story) {
+    // Truyện chưa có trong Room (mở từ nguồn khác): lấy từ Firestore một lần.
+    private void fetchStoryFromRemote() {
+        if (storyRequestedFromRemote) {
+            showError("Không tìm thấy dữ liệu truyện.", null);
+            return;
+        }
+
+        storyRequestedFromRemote = true;
+
+        storyRepository.fetchStoryById(
+                storyId,
+                new StoryRepository.RepositoryCallback<StoryEntity>() {
+                    @Override
+                    public void onSuccess(StoryEntity result) {
+                        if (!isAdded() || getView() == null) {
+                            return;
+                        }
+
+                        if (result == null) {
+                            showError("Không tìm thấy dữ liệu truyện.", null);
+                            return;
+                        }
+
+                        loadStoryDetail();
+                    }
+
+                    @Override
+                    public void onError(Exception e) {
+                        showError(
+                                "Không thể tải thông tin truyện. Kiểm tra kết nối mạng.",
+                                () -> {
+                                    storyRequestedFromRemote = false;
+                                    loadStoryDetail();
+                                }
+                        );
+                    }
+                }
+        );
+    }
+
+    // Tên tác giả lấy từ bảng authors, không hiển thị mã nội bộ.
+    private String resolveAuthorName(@Nullable StoryEntity story) {
+        if (story == null
+                || story.getAuthorId() == null
+                || story.getAuthorId().trim().isEmpty()) {
+            return null;
+        }
+
+        try {
+            AuthorEntity author = StoryVerseDatabase
+                    .getInstance(requireContext().getApplicationContext())
+                    .authorDao()
+                    .getAuthorById(story.getAuthorId());
+
+            if (author != null
+                    && author.getName() != null
+                    && !author.getName().trim().isEmpty()) {
+                return author.getName().trim();
+            }
+        } catch (Exception ignored) {
+            // Không có tác giả thì hiển thị "Đang cập nhật".
+        }
+
+        return null;
+    }
+
+    private void bindStoryData(
+            StoryEntity story,
+            @Nullable String authorName
+    ) {
+        currentStory = story;
+        currentAuthorName = authorName;
+
         tvTitle.setText(
-                story.getTitle() != null
+                story.getTitle() != null && !story.getTitle().trim().isEmpty()
                         ? story.getTitle()
                         : "Chưa có tên"
         );
 
         tvAuthor.setText(
-                "Tác giả: " +
-                        (story.getAuthorId() != null
-                                ? story.getAuthorId()
-                                : "Đang cập nhật")
+                "Tác giả: " + (authorName != null ? authorName : "Đang cập nhật")
         );
 
-        tvStatus.setText(
-                story.getStatus() != null
-                        ? story.getStatus()
-                        : "Đang phát hành"
-        );
+        String status = story.getStatus() != null ? story.getStatus() : "Đang phát hành";
+        boolean demo = (story.getDataSource() != null
+                && story.getDataSource().startsWith("STORYVERSE_MOCK"))
+                || "STORYVERSE_MOCK".equals(story.getSource());
+        tvStatus.setText(demo ? "BẢN DEMO • " + status : status);
 
-        tvStats.setText(
-                story.getChapterCount()
-                        + " chương • "
-                        + story.getFavoriteCount()
-                        + " lượt thích"
-        );
+        renderStats(story.getChapterCount());
 
         tvDescription.setText(
                 story.getDescription() != null
+                        && !story.getDescription().trim().isEmpty()
                         ? story.getDescription()
                         : "Chưa có mô tả cho truyện này."
         );
 
         loadCoverImage(story.getCoverUrl());
+    }
+
+    private void renderStats(long chapterCount) {
+        renderStats(chapterCount, false);
+    }
+
+    private void renderStats(long chapterCount, boolean exactCountLoaded) {
+        renderStats(chapterCount, exactCountLoaded, false);
+    }
+
+    private void renderStats(
+            long chapterCount,
+            boolean exactCountLoaded,
+            boolean previewOnly
+    ) {
+        if (currentStory == null) {
+            return;
+        }
+
+        String ratingLabel = currentStory.getRatingCount() > 0
+                ? String.format(Locale.getDefault(), "%.1f ★", currentStory.getRatingAverage())
+                : "Chưa có đánh giá";
+
+        String chapterLabel = chapterCount > 0
+                ? chapterCount + (previewOnly ? " chương xem trước" : " chương")
+                : exactCountLoaded ? "0 chương" : "Số chương đang cập nhật";
+        tvStats.setText(
+                chapterLabel
+                        + " • " + ratingLabel
+        );
     }
 
     private void loadCoverImage(String coverUrl) {
@@ -312,10 +425,15 @@ public class StoryDetailFragment extends Fragment {
     }
 
     private void loadChapters() {
+        if (!isAdded() || getView() == null) {
+            return;
+        }
+
         progressChapters.setVisibility(View.VISIBLE);
         tvChapterEmpty.setVisibility(View.GONE);
         tvChapterError.setVisibility(View.GONE);
         rvChapters.setVisibility(View.GONE);
+        btnReadNow.setEnabled(false);
 
         chapterRepository.getChaptersFromCacheOrFirestore(
                 storyId,
@@ -326,32 +444,19 @@ public class StoryDetailFragment extends Fragment {
                             return;
                         }
 
-                        progressChapters.setVisibility(View.GONE);
+                        List<ChapterEntity> chapters = result == null
+                                ? new ArrayList<>()
+                                : new ArrayList<>(result);
 
-                        List<ChapterEntity> chapters =
-                                result == null
-                                        ? new ArrayList<>()
-                                        : new ArrayList<>(result);
+                        chapters.sort(Comparator.comparingInt(
+                                ChapterEntity::getChapterNumber
+                        ));
 
-                        chapters.sort(
-                                Comparator.comparingInt(
-                                        ChapterEntity::getChapterNumber
-                                )
-                        );
-
-                        tvChapterCount.setText(
-                                chapters.size() + " chương"
-                        );
-
-                        if (chapters.isEmpty()) {
-                            rvChapters.setVisibility(View.GONE);
-                            tvChapterEmpty.setVisibility(View.VISIBLE);
+                        if (chapters.isEmpty() && tryAutoImportGutendax()) {
                             return;
                         }
 
-                        tvChapterEmpty.setVisibility(View.GONE);
-                        rvChapters.setVisibility(View.VISIBLE);
-                        chapterAdapter.setChapters(chapters);
+                        displayChapterList(chapters);
                     }
 
                     @Override
@@ -362,6 +467,7 @@ public class StoryDetailFragment extends Fragment {
 
                         progressChapters.setVisibility(View.GONE);
                         rvChapters.setVisibility(View.GONE);
+                        btnReadNow.setEnabled(false);
                         tvChapterError.setVisibility(View.VISIBLE);
                         tvChapterError.setText(
                                 "Không thể tải danh sách chương. Nhấn để thử lại."
@@ -369,6 +475,174 @@ public class StoryDetailFragment extends Fragment {
                     }
                 }
         );
+    }
+
+    /**
+     * Với truyện Gutendax public-domain, tự tải toàn văn thành một chương
+     * khi chưa có chương nào trong Room/Firestore.
+     * Không áp dụng cho Google Books, Open Library hoặc nguồn khác.
+     */
+    private boolean tryAutoImportGutendax() {
+        if (gutendaxImportStarted || storyId == null
+                || !storyId.startsWith("gutendax_")) {
+            return false;
+        }
+
+        String bookIdText = storyId.substring("gutendax_".length());
+        int bookId;
+
+        try {
+            bookId = Integer.parseInt(bookIdText);
+        } catch (NumberFormatException e) {
+            return false;
+        }
+
+        if (bookId <= 0) {
+            return false;
+        }
+
+        gutendaxImportStarted = true;
+        progressChapters.setVisibility(View.VISIBLE);
+        tvChapterEmpty.setVisibility(View.GONE);
+        tvChapterError.setVisibility(View.GONE);
+        rvChapters.setVisibility(View.GONE);
+        btnReadNow.setEnabled(false);
+        tvChapterCount.setText("Đang tải toàn văn...");
+        tvChapterAccessNote.setVisibility(View.GONE);
+
+        String chapterId = "gutendax_" + bookId + "_fulltext";
+
+        chapterRepository.fetchAndSaveGutendexBook(
+                bookId,
+                storyId,
+                chapterId,
+                new ChapterRepository.RepositoryCallback<ChapterEntity>() {
+                    @Override
+                    public void onSuccess(ChapterEntity chapter) {
+                        if (!isAdded() || getView() == null) {
+                            return;
+                        }
+
+                        if (chapter == null) {
+                            showGutendaxImportFailure(
+                                    "Không nhận được nội dung sách từ nguồn."
+                            );
+                            return;
+                        }
+
+                        List<ChapterEntity> imported = new ArrayList<>();
+                        imported.add(chapter);
+                        displayChapterList(imported);
+                    }
+
+                    @Override
+                    public void onError(Exception e) {
+                        if (!isAdded() || getView() == null) {
+                            return;
+                        }
+
+                        // Importer lưu Room trước khi đồng bộ Firestore.
+                        // Nếu đồng bộ Firestore lỗi, kiểm tra Room để không báo lỗi
+                        // khi nội dung đã được lưu cục bộ thành công.
+                        chapterRepository.getChaptersFromCacheOrFirestore(
+                                storyId,
+                                new ChapterRepository.RepositoryCallback<List<ChapterEntity>>() {
+                                    @Override
+                                    public void onSuccess(List<ChapterEntity> cached) {
+                                        if (!isAdded() || getView() == null) {
+                                            return;
+                                        }
+
+                                        if (cached != null && !cached.isEmpty()) {
+                                            displayChapterList(cached);
+                                        } else {
+                                            showGutendaxImportFailure(
+                                                    "Không thể tải toàn văn. Chạm vào thông báo để thử lại."
+                                            );
+                                        }
+                                    }
+
+                                    @Override
+                                    public void onError(Exception cacheError) {
+                                        if (!isAdded() || getView() == null) {
+                                            return;
+                                        }
+
+                                        showGutendaxImportFailure(
+                                                "Không thể tải toàn văn. Chạm vào thông báo để thử lại."
+                                        );
+                                    }
+                                }
+                        );
+                    }
+                }
+        );
+
+        return true;
+    }
+
+    private void showGutendaxImportFailure(String message) {
+        if (!isAdded() || getView() == null) {
+            return;
+        }
+
+        progressChapters.setVisibility(View.GONE);
+        rvChapters.setVisibility(View.GONE);
+        btnReadNow.setEnabled(false);
+        tvChapterCount.setText("0 chương");
+        tvChapterEmpty.setText(message);
+        tvChapterEmpty.setVisibility(View.VISIBLE);
+        tvChapterEmpty.setOnClickListener(v -> {
+            gutendaxImportStarted = false;
+            loadChapters();
+        });
+    }
+
+    private void displayChapterList(List<ChapterEntity> chapters) {
+        if (!isAdded() || getView() == null) {
+            return;
+        }
+
+        progressChapters.setVisibility(View.GONE);
+        tvChapterEmpty.setVisibility(View.GONE);
+        tvChapterEmpty.setOnClickListener(null);
+
+        List<ChapterEntity> safeChapters = chapters == null
+                ? new ArrayList<>()
+                : new ArrayList<>(chapters);
+
+        safeChapters.sort(Comparator.comparingInt(
+                ChapterEntity::getChapterNumber
+        ));
+
+        boolean previewOnly = chapterRepository.isPreviewOnly(storyId);
+
+        if (safeChapters.isEmpty()) {
+            tvChapterCount.setText("0 chương");
+            tvChapterAccessNote.setVisibility(View.GONE);
+            renderStats(0, true);
+            rvChapters.setVisibility(View.GONE);
+            tvChapterEmpty.setText(
+                    "Truyện này chưa có chương nào được đăng."
+            );
+            tvChapterEmpty.setVisibility(View.VISIBLE);
+            btnReadNow.setEnabled(false);
+            return;
+        }
+
+        if (previewOnly) {
+            tvChapterCount.setText(safeChapters.size() + " chương xem trước");
+            tvChapterAccessNote.setVisibility(View.VISIBLE);
+            renderStats(safeChapters.size(), true, true);
+        } else {
+            tvChapterCount.setText(safeChapters.size() + " chương");
+            tvChapterAccessNote.setVisibility(View.GONE);
+            renderStats(safeChapters.size(), true);
+        }
+
+        rvChapters.setVisibility(View.VISIBLE);
+        chapterAdapter.setChapters(safeChapters);
+        btnReadNow.setEnabled(true);
     }
 
     private void openChapter(ChapterEntity chapter) {
@@ -384,11 +658,28 @@ public class StoryDetailFragment extends Fragment {
             return;
         }
 
+        // Chặn nhấn liên tiếp gây điều hướng trùng.
+        long now = System.currentTimeMillis();
+
+        if (now - lastNavigationTime < 800L) {
+            return;
+        }
+
+        lastNavigationTime = now;
+
         Bundle args = new Bundle();
         args.putString(ARG_STORY_ID, storyId);
 
         if (chapterId != null && !chapterId.trim().isEmpty()) {
             args.putString(ARG_CHAPTER_ID, chapterId);
+        }
+
+        if (currentStory != null) {
+            args.putString("storyTitle", currentStory.getTitle());
+            args.putString("storyAuthor", currentAuthorName);
+            args.putString("storySource", currentStory.getSource());
+            args.putString("storySourceUrl", currentStory.getSourceUrl());
+            args.putString("storyLicense", currentStory.getLicense());
         }
 
         NavController navController =
@@ -465,13 +756,11 @@ public class StoryDetailFragment extends Fragment {
 
                     updateFavoriteIcon();
 
-                    Toast.makeText(
-                            requireContext(),
+                    showMessage(
                             isFav
                                     ? "Đã lưu vào thư viện"
-                                    : "Đã bỏ yêu thích",
-                            Toast.LENGTH_SHORT
-                    ).show();
+                                    : "Đã bỏ khỏi thư viện"
+                    );
                 });
 
             } catch (Exception e) {
@@ -483,11 +772,10 @@ public class StoryDetailFragment extends Fragment {
                     isFavoriteRequestRunning = false;
                     btnFavorite.setEnabled(true);
 
-                    Toast.makeText(
-                            requireContext(),
-                            "Không thể cập nhật yêu thích",
-                            Toast.LENGTH_SHORT
-                    ).show();
+                    showError(
+                            "Không thể cập nhật thư viện.",
+                            this::toggleFavorite
+                    );
                 });
             }
         });
@@ -507,6 +795,32 @@ public class StoryDetailFragment extends Fragment {
         btnFavorite.setContentDescription(
                 isFav ? "Bỏ yêu thích" : "Thêm vào yêu thích"
         );
+    }
+
+    private void showMessage(String message) {
+        View root = getView();
+
+        if (root == null) {
+            return;
+        }
+
+        Snackbar.make(root, message, Snackbar.LENGTH_SHORT).show();
+    }
+
+    private void showError(String message, @Nullable Runnable retry) {
+        View root = getView();
+
+        if (!isAdded() || root == null) {
+            return;
+        }
+
+        Snackbar snackbar = Snackbar.make(root, message, Snackbar.LENGTH_LONG);
+
+        if (retry != null) {
+            snackbar.setAction("Thử lại", v -> retry.run());
+        }
+
+        snackbar.show();
     }
 
     private String getCurrentUserId() {

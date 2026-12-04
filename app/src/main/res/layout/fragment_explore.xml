@@ -4,7 +4,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#FAFAFA"
+    android:background="@color/background"
     android:fillViewport="true"
     tools:context=".ui.explore.ExploreFragment">
 
@@ -20,8 +20,8 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Khám Phá"
-            android:textColor="#1A1A2E"
+            android:text="Khám phá truyện"
+            android:textColor="@color/text_primary"
             android:textSize="22sp"
             android:textStyle="bold" />
 
@@ -29,8 +29,8 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:text="Tìm kiếm thế giới truyện yêu thích của bạn"
-            android:textColor="#757575"
+            android:text="Tìm theo thể loại, trạng thái và từ khóa"
+            android:textColor="@color/text_secondary"
             android:textSize="13sp" />
 
         <!-- Thanh chuyển nhanh sang màn hình Tìm kiếm -->
@@ -41,10 +41,10 @@
             android:layout_marginTop="14dp"
             android:clickable="true"
             android:focusable="true"
-            app:cardBackgroundColor="#FFFFFF"
+            app:cardBackgroundColor="@color/surface"
             app:cardCornerRadius="23dp"
             app:cardElevation="2dp"
-            app:strokeColor="#E0E0E0"
+            app:strokeColor="@color/border"
             app:strokeWidth="1dp">
 
             <LinearLayout
@@ -59,7 +59,7 @@
                     android:layout_height="20dp"
                     android:contentDescription="Tìm kiếm"
                     android:src="@android:drawable/ic_menu_search"
-                    app:tint="#757575" />
+                    app:tint="@color/text_secondary" />
 
                 <TextView
                     android:layout_width="0dp"
@@ -67,25 +67,27 @@
                     android:layout_marginStart="10dp"
                     android:layout_weight="1"
                     android:text="Tìm tên truyện, tác giả, thể loại..."
-                    android:textColor="#9E9E9E"
+                    android:textColor="@color/text_secondary"
                     android:textSize="14sp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Mục 1: Truyện nổi bật (cuộn ngang - dùng StoryAdapter.MODE_HORIZONTAL) -->
+        <!-- Discovery is a catalog browser; curated featured shelves belong on Home. -->
         <LinearLayout
+            android:id="@+id/layoutExploreFeatured"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
             android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:visibility="gone">
 
             <TextView
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="Truyện Nổi Bật"
-                android:textColor="#1A1A2E"
+                android:textColor="@color/text_primary"
                 android:textSize="17sp"
                 android:textStyle="bold" />
 
@@ -94,7 +96,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Xem tất cả"
-                android:textColor="#5C6BC0"
+                android:textColor="@color/primary"
                 android:textSize="13sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -106,9 +108,45 @@
             android:layout_marginTop="10dp"
             android:clipToPadding="false"
             android:orientation="horizontal"
+            android:visibility="gone"
             app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
             tools:itemCount="4"
             tools:listitem="@layout/item_story_featured" />
+
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/cardCatalogIntro"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            app:cardBackgroundColor="@color/surface_variant"
+            app:cardCornerRadius="18dp"
+            app:cardElevation="0dp"
+            app:strokeColor="@color/border"
+            app:strokeWidth="1dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Tìm đúng câu chuyện của bạn"
+                    android:textColor="@color/text_primary"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="Chọn thể loại, đổi cách sắp xếp hoặc tìm theo tên và tác giả."
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13sp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
 
         <!-- Mục 2: Bộ lọc thể loại -->
         <TextView
@@ -116,7 +154,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
             android:text="Thể Loại"
-            android:textColor="#1A1A2E"
+            android:textColor="@color/text_primary"
             android:textSize="17sp"
             android:textStyle="bold" />
 
@@ -140,40 +178,6 @@
                     android:checked="true"
                     android:text="Tất cả" />
 
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chipExploreTienHiep"
-                    style="@style/Widget.MaterialComponents.Chip.Choice"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Tiên Hiệp" />
-
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chipExploreNgonTinh"
-                    style="@style/Widget.MaterialComponents.Chip.Choice"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Ngôn Tình" />
-
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chipExploreTrinhTham"
-                    style="@style/Widget.MaterialComponents.Chip.Choice"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Trinh Thám" />
-
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chipExploreDoThi"
-                    style="@style/Widget.MaterialComponents.Chip.Choice"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Đô Thị" />
-
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chipExploreHuyenHuyen"
-                    style="@style/Widget.MaterialComponents.Chip.Choice"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Huyền Huyễn" />
             </com.google.android.material.chip.ChipGroup>
         </HorizontalScrollView>
 
@@ -191,7 +195,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="Danh Sách Truyện"
-                android:textColor="#1A1A2E"
+                android:textColor="@color/text_primary"
                 android:textSize="17sp"
                 android:textStyle="bold" />
 
@@ -204,11 +208,11 @@
                 android:gravity="center_vertical"
                 android:padding="4dp"
                 android:text="Phổ biến"
-                android:textColor="#5C6BC0"
+                android:textColor="@color/primary"
                 android:textSize="13sp"
                 android:textStyle="bold"
                 app:drawableEndCompat="@android:drawable/arrow_down_float"
-                app:drawableTint="#5C6BC0" />
+                app:drawableTint="@color/primary" />
         </LinearLayout>
 
         <!-- Vòng xoay tải dữ liệu khi gọi API / Repository -->
@@ -239,7 +243,7 @@
             android:layout_marginTop="32dp"
             android:gravity="center"
             android:text="Chưa có truyện thuộc thể loại này"
-            android:textColor="#757575"
+            android:textColor="@color/text_secondary"
             android:textSize="15sp"
             android:visibility="gone" />
 

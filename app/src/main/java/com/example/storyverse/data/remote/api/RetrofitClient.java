@@ -3,11 +3,9 @@ package com.example.storyverse.data.remote.api;
 
 import retrofit2.Retrofit;
 import retrofit2.converter.gson.GsonConverterFactory;
+import com.example.storyverse.BuildConfig;
 
 public class RetrofitClient {
-
-    private static final String BASE_URL =
-            "https://example.com/api/";
 
     private static Retrofit retrofit;
 
@@ -33,7 +31,13 @@ public class RetrofitClient {
 
     public static synchronized Retrofit getInstance() {
         if (retrofit == null) {
-            retrofit = buildRetrofit(BASE_URL);
+            String baseUrl = BuildConfig.STORY_API_BASE_URL;
+            if (baseUrl == null || baseUrl.trim().isEmpty()) {
+                throw new IllegalStateException(
+                        "StoryVerse API chưa được cấu hình STORY_API_BASE_URL"
+                );
+            }
+            retrofit = buildRetrofit(baseUrl);
         }
 
         return retrofit;

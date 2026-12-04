@@ -14,6 +14,7 @@ import com.google.firebase.firestore.FieldValue;
 import com.google.firebase.firestore.Query;
 import com.google.firebase.firestore.QuerySnapshot;
 import com.google.firebase.firestore.SetOptions;
+import com.google.firebase.firestore.Source;
 import com.google.android.gms.tasks.Tasks;
 
 import java.util.ArrayList;
@@ -48,7 +49,7 @@ public class StoryFirestoreDataSource {
         firestoreManager.getCollection(COLLECTION_STORIES)
                 .whereEqualTo("status", "published")
                 .orderBy("createdAt", Query.Direction.DESCENDING)
-                .get()
+                .get(Source.SERVER)
                 .addOnSuccessListener(querySnapshot -> {
 
                     List<StoryEntity> stories = new ArrayList<>();
@@ -507,19 +508,19 @@ public class StoryFirestoreDataSource {
             com.google.android.gms.tasks.Task<QuerySnapshot> storiesTask =
                     firestoreManager.getCollection(COLLECTION_STORIES)
                             .whereEqualTo("status", "published")
-                            .get();
+                            .get(Source.SERVER);
 
             com.google.android.gms.tasks.Task<QuerySnapshot> authorsTask =
                     firestoreManager.getCollection(COLLECTION_AUTHORS)
-                            .get();
+                            .get(Source.SERVER);
 
             com.google.android.gms.tasks.Task<QuerySnapshot> categoriesTask =
                     firestoreManager.getCollection(COLLECTION_CATEGORIES)
-                            .get();
+                            .get(Source.SERVER);
 
             com.google.android.gms.tasks.Task<QuerySnapshot> relationsTask =
                     firestoreManager.getCollection(COLLECTION_STORY_CATEGORIES)
-                            .get();
+                            .get(Source.SERVER);
 
             Tasks.whenAllSuccess(
                     storiesTask,
@@ -822,6 +823,7 @@ public class StoryFirestoreDataSource {
         story.setPreviewChapterCount(getLongValue(document.get("previewChapterCount")));
 
         story.setSource(document.getString("source"));
+        story.setDataSource(document.getString("dataSource"));
         story.setSourceUrl(document.getString("sourceUrl"));
         story.setLicense(document.getString("license"));
 

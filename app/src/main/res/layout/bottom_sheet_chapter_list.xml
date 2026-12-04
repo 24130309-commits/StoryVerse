@@ -23,7 +23,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="THƯ MỤC CHƯƠNG"
-        android:textColor="#8B6BD1"
+        android:textColor="@color/primary_light"
         android:textSize="10sp"
         android:textStyle="bold"
         android:letterSpacing="0.12" />
@@ -33,7 +33,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="5dp"
         android:text="Danh sách chương"
-        android:textColor="#24212B"
+        android:textColor="@color/text_primary"
         android:textSize="22sp"
         android:textStyle="bold" />
 
@@ -44,13 +44,13 @@
         android:layout_marginTop="5dp"
         android:layout_marginBottom="16dp"
         android:text="Chọn chương bạn muốn tiếp tục đọc"
-        android:textColor="#77727F"
+        android:textColor="@color/text_secondary"
         android:textSize="13sp" />
 
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="#EAE6F0" />
+        android:background="@color/border" />
 
     <!-- Danh sách chương -->
     <androidx.recyclerview.widget.RecyclerView

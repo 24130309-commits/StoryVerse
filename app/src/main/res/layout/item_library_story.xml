@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginBottom="12dp"
-    android:background="#FFFFFF"
+    android:background="@color/surface"
     android:elevation="2dp"
     android:gravity="center_vertical"
     android:orientation="horizontal"
@@ -13,7 +14,7 @@
         android:id="@+id/ivItemCover"
         android:layout_width="82dp"
         android:layout_height="112dp"
-        android:background="#EEEAF8"
+        android:background="@color/surface_variant"
         android:contentDescription="Ảnh bìa truyện"
         android:scaleType="centerCrop"
         android:src="@android:drawable/ic_menu_gallery" />
@@ -32,7 +33,7 @@
             android:ellipsize="end"
             android:maxLines="2"
             android:text="Tên truyện"
-            android:textColor="#211B36"
+            android:textColor="@color/text_primary"
             android:textSize="16sp"
             android:textStyle="bold" />
 
@@ -45,7 +46,7 @@
             android:lineSpacingExtra="2dp"
             android:maxLines="2"
             android:text="Mô tả ngắn về nội dung truyện..."
-            android:textColor="#777184"
+            android:textColor="@color/text_secondary"
             android:textSize="13sp" />
 
         <TextView
@@ -54,7 +55,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:text="0 chương"
-            android:textColor="#5B4BDB"
+            android:textColor="@color/primary"
             android:textSize="12sp"
             android:textStyle="bold" />
 
@@ -66,8 +67,8 @@
             android:layout_marginTop="8dp"
             android:max="100"
             android:progress="0"
-            android:progressTint="#6554D9"
-            android:progressBackgroundTint="#EAE7F5"
+            android:progressTint="@color/primary"
+            android:progressBackgroundTint="@color/border"
             android:visibility="gone" />
 
         <TextView
@@ -77,7 +78,7 @@
             android:layout_marginTop="6dp"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="#777184"
+            android:textColor="@color/text_secondary"
             android:textSize="11sp"
             android:visibility="gone" />
 
@@ -87,7 +88,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="5dp"
             android:text="★ 0.0 · 0 đánh giá"
-            android:textColor="#A36A16"
+            android:textColor="@color/warning_text"
             android:textSize="12sp" />
 
     </LinearLayout>
@@ -101,6 +102,6 @@
         android:contentDescription="Xóa khỏi yêu thích"
         android:padding="9dp"
         android:src="@android:drawable/ic_menu_delete"
-        android:tint="#D65B68" />
+        app:tint="@color/error" />
 
 </LinearLayout>

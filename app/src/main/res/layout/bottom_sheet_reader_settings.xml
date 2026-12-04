@@ -29,7 +29,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="TÙY CHỈNH TRẢI NGHIỆM"
-            android:textColor="#8B6BD1"
+            android:textColor="@color/primary_light"
             android:textSize="10sp"
             android:textStyle="bold"
             android:letterSpacing="0.12" />
@@ -39,7 +39,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="5dp"
             android:text="Cài đặt đọc"
-            android:textColor="#24212B"
+            android:textColor="@color/text_primary"
             android:textSize="22sp"
             android:textStyle="bold" />
 
@@ -48,14 +48,14 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="5dp"
             android:text="Điều chỉnh giao diện đọc theo sở thích của bạn"
-            android:textColor="#77727F"
+            android:textColor="@color/text_secondary"
             android:textSize="13sp" />
 
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"
             android:layout_marginTop="18dp"
-            android:background="#EAE6F0" />
+            android:background="@color/border" />
 
         <!-- Cỡ chữ -->
         <TextView
@@ -63,7 +63,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
             android:text="Cỡ chữ"
-            android:textColor="#24212B"
+            android:textColor="@color/text_primary"
             android:textSize="15sp"
             android:textStyle="bold" />
 
@@ -81,9 +81,9 @@
                 android:layout_weight="1"
                 android:minHeight="48dp"
                 android:text="Nhỏ"
-                android:textColor="#77727F"
+                android:textColor="@color/text_secondary"
                 android:textSize="13sp"
-                android:buttonTint="#6842B8" />
+                android:buttonTint="@color/primary" />
 
             <RadioButton
                 android:id="@+id/rb_font_medium"
@@ -92,9 +92,9 @@
                 android:layout_weight="1"
                 android:minHeight="48dp"
                 android:text="Vừa"
-                android:textColor="#77727F"
+                android:textColor="@color/text_secondary"
                 android:textSize="13sp"
-                android:buttonTint="#6842B8" />
+                android:buttonTint="@color/primary" />
 
             <RadioButton
                 android:id="@+id/rb_font_large"
@@ -103,16 +103,16 @@
                 android:layout_weight="1"
                 android:minHeight="48dp"
                 android:text="Lớn"
-                android:textColor="#77727F"
+                android:textColor="@color/text_secondary"
                 android:textSize="13sp"
-                android:buttonTint="#6842B8" />
+                android:buttonTint="@color/primary" />
         </RadioGroup>
 
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"
             android:layout_marginTop="8dp"
-            android:background="#EAE6F0" />
+            android:background="@color/border" />
 
         <!-- Khoảng cách dòng -->
         <TextView
@@ -120,7 +120,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
             android:text="Khoảng cách dòng"
-            android:textColor="#24212B"
+            android:textColor="@color/text_primary"
             android:textSize="15sp"
             android:textStyle="bold" />
 
@@ -138,9 +138,9 @@
                 android:layout_weight="1"
                 android:minHeight="48dp"
                 android:text="Gọn"
-                android:textColor="#77727F"
+                android:textColor="@color/text_secondary"
                 android:textSize="13sp"
-                android:buttonTint="#6842B8" />
+                android:buttonTint="@color/primary" />
 
             <RadioButton
                 android:id="@+id/rb_spacing_normal"
@@ -149,9 +149,9 @@
                 android:layout_weight="1"
                 android:minHeight="48dp"
                 android:text="Vừa"
-                android:textColor="#77727F"
+                android:textColor="@color/text_secondary"
                 android:textSize="13sp"
-                android:buttonTint="#6842B8" />
+                android:buttonTint="@color/primary" />
 
             <RadioButton
                 android:id="@+id/rb_spacing_relaxed"
@@ -160,16 +160,16 @@
                 android:layout_weight="1"
                 android:minHeight="48dp"
                 android:text="Thoáng"
-                android:textColor="#77727F"
+                android:textColor="@color/text_secondary"
                 android:textSize="13sp"
-                android:buttonTint="#6842B8" />
+                android:buttonTint="@color/primary" />
         </RadioGroup>
 
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"
             android:layout_marginTop="8dp"
-            android:background="#EAE6F0" />
+            android:background="@color/border" />
 
         <!-- Màu nền đọc -->
         <TextView
@@ -177,7 +177,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
             android:text="Màu nền đọc"
-            android:textColor="#24212B"
+            android:textColor="@color/text_primary"
             android:textSize="15sp"
             android:textStyle="bold" />
 
@@ -195,9 +195,9 @@
                 android:layout_weight="1"
                 android:minHeight="48dp"
                 android:text="Sáng"
-                android:textColor="#77727F"
+                android:textColor="@color/text_secondary"
                 android:textSize="13sp"
-                android:buttonTint="#6842B8" />
+                android:buttonTint="@color/primary" />
 
             <RadioButton
                 android:id="@+id/rb_bg_cream"
@@ -206,9 +206,9 @@
                 android:layout_weight="1"
                 android:minHeight="48dp"
                 android:text="Kem"
-                android:textColor="#77727F"
+                android:textColor="@color/text_secondary"
                 android:textSize="13sp"
-                android:buttonTint="#6842B8" />
+                android:buttonTint="@color/primary" />
 
             <RadioButton
                 android:id="@+id/rb_bg_dark"
@@ -217,9 +217,9 @@
                 android:layout_weight="1"
                 android:minHeight="48dp"
                 android:text="Tối"
-                android:textColor="#77727F"
+                android:textColor="@color/text_secondary"
                 android:textSize="13sp"
-                android:buttonTint="#6842B8" />
+                android:buttonTint="@color/primary" />
         </RadioGroup>
 
     </LinearLayout>

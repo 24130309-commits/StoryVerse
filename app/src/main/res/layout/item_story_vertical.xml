@@ -8,10 +8,10 @@
     android:clickable="true"
     android:focusable="true"
     android:foreground="?attr/selectableItemBackground"
-    app:cardBackgroundColor="#FFFFFF"
+    app:cardBackgroundColor="@color/surface"
     app:cardCornerRadius="16dp"
     app:cardElevation="1dp"
-    app:strokeColor="#EAE6F0"
+    app:strokeColor="@color/border"
     app:strokeWidth="1dp">
 
     <LinearLayout
@@ -51,7 +51,7 @@
                 android:ellipsize="end"
                 android:maxLines="2"
                 android:text="Tên truyện"
-                android:textColor="#24212B"
+                android:textColor="@color/text_primary"
                 android:textSize="15sp"
                 android:textStyle="bold" />
 
@@ -63,7 +63,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="Tác giả"
-                android:textColor="#77727F"
+                android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
 
             <TextView
@@ -75,7 +75,7 @@
                 android:ellipsize="end"
                 android:maxLines="2"
                 android:text="Mô tả nội dung truyện..."
-                android:textColor="#625E69"
+                android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
 
             <LinearLayout
@@ -92,7 +92,7 @@
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:text="Thể loại"
-                    android:textColor="#7954C7"
+                    android:textColor="@color/primary"
                     android:textSize="11sp"
                     android:textStyle="bold" />
 
@@ -103,7 +103,7 @@
                     android:gravity="end"
                     android:maxLines="1"
                     android:text="100 lượt xem"
-                    android:textColor="#77727F"
+                    android:textColor="@color/text_secondary"
                     android:textSize="10sp" />
 
             </LinearLayout>

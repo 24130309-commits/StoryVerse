@@ -4,7 +4,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#F8F7FA"
+    android:background="@color/background"
     android:fillViewport="true"
     android:scrollbars="none"
     tools:context=".ui.profile.ProfileFragment">
@@ -22,7 +22,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="Hồ sơ cá nhân"
-            android:textColor="#24212B"
+            android:textColor="@color/text_primary"
             android:textSize="24sp"
             android:textStyle="bold" />
 
@@ -31,17 +31,17 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="5dp"
             android:text="Quản lý tài khoản và hành trình đọc của bạn"
-            android:textColor="#77727F"
+            android:textColor="@color/text_secondary"
             android:textSize="13sp" />
 
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
-            app:cardBackgroundColor="#FFFFFF"
+            app:cardBackgroundColor="@color/surface"
             app:cardCornerRadius="18dp"
             app:cardElevation="0dp"
-            app:strokeColor="#EAE6F0"
+            app:strokeColor="@color/border"
             app:strokeWidth="1dp">
 
             <LinearLayout
@@ -54,7 +54,7 @@
                 <FrameLayout
                     android:layout_width="88dp"
                     android:layout_height="88dp"
-                    android:background="#F5F1FC">
+                    android:background="@color/surface_variant">
 
                     <TextView
                         android:id="@+id/tv_profile_avatar"
@@ -62,7 +62,7 @@
                         android:layout_height="match_parent"
                         android:gravity="center"
                         android:text="S"
-                        android:textColor="#6842B8"
+                        android:textColor="@color/primary"
                         android:textSize="36sp"
                         android:textStyle="bold" />
 
@@ -75,7 +75,7 @@
                     android:layout_marginTop="14dp"
                     android:gravity="center"
                     android:text="Người dùng StoryVerse"
-                    android:textColor="#24212B"
+                    android:textColor="@color/text_primary"
                     android:textSize="19sp"
                     android:textStyle="bold" />
 
@@ -86,7 +86,7 @@
                     android:layout_marginTop="5dp"
                     android:gravity="center"
                     android:text="email@example.com"
-                    android:textColor="#77727F"
+                    android:textColor="@color/text_secondary"
                     android:textSize="13sp" />
 
                 <TextView
@@ -94,12 +94,12 @@
                     android:layout_width="wrap_content"
                     android:layout_height="42dp"
                     android:layout_marginTop="18dp"
-                    android:background="#F5F1FC"
+                    android:background="@color/surface_variant"
                     android:gravity="center"
                     android:paddingStart="22dp"
                     android:paddingEnd="22dp"
                     android:text="Chỉnh sửa hồ sơ"
-                    android:textColor="#6842B8"
+                    android:textColor="@color/primary"
                     android:textSize="14sp"
                     android:textStyle="bold" />
 
@@ -112,7 +112,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="28dp"
             android:text="Thống kê đọc truyện"
-            android:textColor="#24212B"
+            android:textColor="@color/text_primary"
             android:textSize="18sp"
             android:textStyle="bold" />
 
@@ -126,10 +126,10 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                app:cardBackgroundColor="#FFFFFF"
+                app:cardBackgroundColor="@color/surface"
                 app:cardCornerRadius="14dp"
                 app:cardElevation="0dp"
-                app:strokeColor="#EAE6F0"
+                app:strokeColor="@color/border"
                 app:strokeWidth="1dp">
 
                 <LinearLayout
@@ -144,7 +144,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="0"
-                        android:textColor="#6842B8"
+                        android:textColor="@color/primary"
                         android:textSize="23sp"
                         android:textStyle="bold" />
 
@@ -153,7 +153,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="5dp"
                         android:text="Truyện đã đọc"
-                        android:textColor="#77727F"
+                        android:textColor="@color/text_secondary"
                         android:textSize="11sp" />
 
                 </LinearLayout>
@@ -167,10 +167,10 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                app:cardBackgroundColor="#FFFFFF"
+                app:cardBackgroundColor="@color/surface"
                 app:cardCornerRadius="14dp"
                 app:cardElevation="0dp"
-                app:strokeColor="#EAE6F0"
+                app:strokeColor="@color/border"
                 app:strokeWidth="1dp">
 
                 <LinearLayout
@@ -185,7 +185,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="0"
-                        android:textColor="#6842B8"
+                        android:textColor="@color/primary"
                         android:textSize="23sp"
                         android:textStyle="bold" />
 
@@ -194,7 +194,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="5dp"
                         android:text="Chương đã đọc"
-                        android:textColor="#77727F"
+                        android:textColor="@color/text_secondary"
                         android:textSize="11sp" />
 
                 </LinearLayout>
@@ -208,10 +208,10 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                app:cardBackgroundColor="#FFFFFF"
+                app:cardBackgroundColor="@color/surface"
                 app:cardCornerRadius="14dp"
                 app:cardElevation="0dp"
-                app:strokeColor="#EAE6F0"
+                app:strokeColor="@color/border"
                 app:strokeWidth="1dp">
 
                 <LinearLayout
@@ -226,7 +226,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="0"
-                        android:textColor="#D94F64"
+                        android:textColor="@color/error"
                         android:textSize="23sp"
                         android:textStyle="bold" />
 
@@ -235,7 +235,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="5dp"
                         android:text="Yêu thích"
-                        android:textColor="#77727F"
+                        android:textColor="@color/text_secondary"
                         android:textSize="11sp" />
 
                 </LinearLayout>
@@ -248,7 +248,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="28dp"
             android:text="Thư viện của tôi"
-            android:textColor="#24212B"
+            android:textColor="@color/text_primary"
             android:textSize="18sp"
             android:textStyle="bold" />
 
@@ -256,10 +256,10 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
-            app:cardBackgroundColor="#FFFFFF"
+            app:cardBackgroundColor="@color/surface"
             app:cardCornerRadius="16dp"
             app:cardElevation="0dp"
-            app:strokeColor="#EAE6F0"
+            app:strokeColor="@color/border"
             app:strokeWidth="1dp">
 
             <LinearLayout
@@ -275,14 +275,14 @@
                     android:paddingStart="18dp"
                     android:paddingEnd="18dp"
                     android:text="Truyện yêu thích"
-                    android:textColor="#24212B"
+                    android:textColor="@color/text_primary"
                     android:textSize="15sp" />
 
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
                     android:layout_marginStart="18dp"
-                    android:background="#EAE6F0" />
+                    android:background="@color/border" />
 
                 <TextView
                     android:id="@+id/tv_profile_history"
@@ -292,7 +292,7 @@
                     android:paddingStart="18dp"
                     android:paddingEnd="18dp"
                     android:text="Lịch sử đọc"
-                    android:textColor="#24212B"
+                    android:textColor="@color/text_primary"
                     android:textSize="15sp" />
 
             </LinearLayout>
@@ -304,7 +304,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="28dp"
             android:text="Tài khoản và cài đặt"
-            android:textColor="#24212B"
+            android:textColor="@color/text_primary"
             android:textSize="18sp"
             android:textStyle="bold" />
 
@@ -312,10 +312,10 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
-            app:cardBackgroundColor="#FFFFFF"
+            app:cardBackgroundColor="@color/surface"
             app:cardCornerRadius="16dp"
             app:cardElevation="0dp"
-            app:strokeColor="#EAE6F0"
+            app:strokeColor="@color/border"
             app:strokeWidth="1dp">
 
             <LinearLayout
@@ -331,14 +331,14 @@
                     android:paddingStart="18dp"
                     android:paddingEnd="18dp"
                     android:text="Cài đặt ứng dụng"
-                    android:textColor="#24212B"
+                    android:textColor="@color/text_primary"
                     android:textSize="15sp" />
 
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
                     android:layout_marginStart="18dp"
-                    android:background="#EAE6F0" />
+                    android:background="@color/border" />
 
                 <TextView
                     android:id="@+id/tv_profile_help"
@@ -348,7 +348,7 @@
                     android:paddingStart="18dp"
                     android:paddingEnd="18dp"
                     android:text="Trợ giúp và hỗ trợ"
-                    android:textColor="#24212B"
+                    android:textColor="@color/text_primary"
                     android:textSize="15sp" />
 
             </LinearLayout>
@@ -360,10 +360,13 @@
             android:layout_width="match_parent"
             android:layout_height="52dp"
             android:layout_marginTop="24dp"
-            android:background="#FCEFF1"
+            android:background="@color/error_container"
+            android:clickable="true"
+            android:focusable="true"
+            android:foreground="?attr/selectableItemBackground"
             android:gravity="center"
             android:text="Đăng xuất"
-            android:textColor="#D94F64"
+            android:textColor="@color/error"
             android:textSize="15sp"
             android:textStyle="bold" />
 

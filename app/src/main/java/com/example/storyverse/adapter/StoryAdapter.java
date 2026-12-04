@@ -1,8 +1,7 @@
 package com.example.storyverse.adapter;
 
 import android.content.Context;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
+import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -10,37 +9,34 @@ import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.bumptech.glide.Glide;
 import com.example.storyverse.R;
 import com.example.storyverse.data.local.entity.StoryEntity;
 import com.example.storyverse.data.model.Story;
 
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 public class StoryAdapter extends RecyclerView.Adapter<StoryAdapter.StoryViewHolder> {
 
     public static final int MODE_HORIZONTAL = 0;
     public static final int MODE_VERTICAL = 1;
+    public static final int MODE_GRID = 2;
 
     private final List<StoryEntity> localStories = new ArrayList<>();
     private final List<Story> apiStories = new ArrayList<>();
-
-    private final ExecutorService imageExecutor =
-            Executors.newFixedThreadPool(3);
+    private final List<SearchStoryItem> mixedStories = new ArrayList<>();
 
     private final Map<String, String> authorNames = new HashMap<>();
     private final Map<String, String> storyGenres = new HashMap<>();
 
     private boolean isApiData = false;
+    private boolean isMixedData = false;
     private boolean useHomeLayout = false;
     private int displayMode = MODE_VERTICAL;
 
@@ -126,7 +122,9 @@ public class StoryAdapter extends RecyclerView.Adapter<StoryAdapter.StoryViewHol
             storyGenres.putAll(genres);
         }
 
-        notifyDataSetChanged();
+        if (!isApiData && !isMixedData && !localStories.isEmpty()) {
+            notifyItemRangeChanged(0, localStories.size(), "metadata");
+        }
     }
 
     @NonNull
@@ -141,6 +139,8 @@ public class StoryAdapter extends RecyclerView.Adapter<StoryAdapter.StoryViewHol
             layoutRes = R.layout.item_story;
         } else if (displayMode == MODE_HORIZONTAL) {
             layoutRes = R.layout.item_story_featured;
+        } else if (displayMode == MODE_GRID) {
+            layoutRes = R.layout.item_story_grid;
         } else {
             layoutRes = R.layout.item_story_vertical;
         }
@@ -156,7 +156,15 @@ public class StoryAdapter extends RecyclerView.Adapter<StoryAdapter.StoryViewHol
             @NonNull StoryViewHolder holder,
             int position
     ) {
-        if (isApiData) {
+        if (isMixedData) {
+            if (position < 0 || position >= mixedStories.size()) return;
+            SearchStoryItem item = mixedStories.get(position);
+            if (item.localStory != null) {
+                bindLocalStory(holder, item.localStory);
+            } else if (item.apiStory != null) {
+                bindApiStory(holder, item.apiStory);
+            }
+        } else if (isApiData) {
             if (position < 0 || position >= apiStories.size()) {
                 return;
             }
@@ -253,10 +261,12 @@ public class StoryAdapter extends RecyclerView.Adapter<StoryAdapter.StoryViewHol
             setText(holder.tvAuthor, authorName);
             setText(holder.tvDescription, story.getDescription());
 
+            String chapterSummary = story.getChapterCount() > 0
+                    ? story.getChapterCount() + " chương"
+                    : "Chương đang cập nhật";
             String stats = story.getViewCount()
                     + " lượt xem • "
-                    + story.getChapterCount()
-                    + " chương";
+                    + chapterSummary;
 
             setText(holder.tvStats, stats);
 
@@ -310,82 +320,167 @@ public class StoryAdapter extends RecyclerView.Adapter<StoryAdapter.StoryViewHol
             return;
         }
 
-        imageView.setImageResource(R.drawable.ic_launcher_background);
-        imageView.setTag(imageUrl);
-
-        if (imageUrl == null || imageUrl.trim().isEmpty()) {
-            return;
-        }
-
-        imageExecutor.execute(() -> {
-            Bitmap bitmap = null;
-            HttpURLConnection connection = null;
-
-            try {
-                URL url = new URL(imageUrl);
-
-                connection = (HttpURLConnection) url.openConnection();
-                connection.setConnectTimeout(10000);
-                connection.setReadTimeout(10000);
-                connection.setInstanceFollowRedirects(true);
-                connection.connect();
-
-                if (connection.getResponseCode() == HttpURLConnection.HTTP_OK) {
-                    try (InputStream inputStream = connection.getInputStream()) {
-                        bitmap = BitmapFactory.decodeStream(inputStream);
-                    }
-                }
-
-            } catch (Exception e) {
-                bitmap = null;
-
-            } finally {
-                if (connection != null) {
-                    connection.disconnect();
-                }
-            }
-
-            Bitmap finalBitmap = bitmap;
-
-            if (finalBitmap != null) {
-                imageView.post(() -> {
-                    Object currentTag = imageView.getTag();
-
-                    if (imageUrl.equals(currentTag)) {
-                        imageView.setImageBitmap(finalBitmap);
-                    }
-                });
-            }
-        });
+        Glide.with(imageView)
+                .load(imageUrl == null || imageUrl.trim().isEmpty() ? null : imageUrl.trim())
+                .placeholder(R.drawable.ic_launcher_background)
+                .error(R.drawable.ic_launcher_background)
+                .centerCrop()
+                .into(imageView);
     }
 
     @Override
     public int getItemCount() {
+        if (isMixedData) return mixedStories.size();
         return isApiData ? apiStories.size() : localStories.size();
     }
 
     public void setStories(List<StoryEntity> stories) {
+        List<StoryEntity> oldStories = isApiData || isMixedData
+                ? new ArrayList<>() : new ArrayList<>(localStories);
+        List<StoryEntity> newStories = stories == null
+                ? new ArrayList<>() : new ArrayList<>(stories);
+
+        DiffUtil.DiffResult diff = DiffUtil.calculateDiff(
+                new DiffUtil.Callback() {
+                    @Override
+                    public int getOldListSize() {
+                        return oldStories.size();
+                    }
+
+                    @Override
+                    public int getNewListSize() {
+                        return newStories.size();
+                    }
+
+                    @Override
+                    public boolean areItemsTheSame(int oldPosition, int newPosition) {
+                        return TextUtils.equals(
+                                oldStories.get(oldPosition).getStoryId(),
+                                newStories.get(newPosition).getStoryId()
+                        );
+                    }
+
+                    @Override
+                    public boolean areContentsTheSame(int oldPosition, int newPosition) {
+                        StoryEntity oldStory = oldStories.get(oldPosition);
+                        StoryEntity newStory = newStories.get(newPosition);
+                        return TextUtils.equals(oldStory.getTitle(), newStory.getTitle())
+                                && TextUtils.equals(oldStory.getDescription(), newStory.getDescription())
+                                && TextUtils.equals(oldStory.getCoverUrl(), newStory.getCoverUrl())
+                                && TextUtils.equals(oldStory.getAuthorId(), newStory.getAuthorId())
+                                && TextUtils.equals(oldStory.getStatus(), newStory.getStatus())
+                                && oldStory.getViewCount() == newStory.getViewCount()
+                                && oldStory.getFavoriteCount() == newStory.getFavoriteCount()
+                                && oldStory.getChapterCount() == newStory.getChapterCount()
+                                && oldStory.getRatingAverage() == newStory.getRatingAverage()
+                                && oldStory.getUpdatedAt() == newStory.getUpdatedAt();
+                    }
+                }
+        );
+
+        isMixedData = false;
         isApiData = false;
-
         localStories.clear();
-
-        if (stories != null) {
-            localStories.addAll(stories);
-        }
-
-        notifyDataSetChanged();
+        localStories.addAll(newStories);
+        diff.dispatchUpdatesTo(this);
     }
 
     public void setApiStories(List<Story> stories) {
+        List<Story> oldItems = isApiData && !isMixedData
+                ? new ArrayList<>(apiStories) : new ArrayList<>();
+        List<Story> newItems = stories == null
+                ? new ArrayList<>() : new ArrayList<>(stories);
+        DiffUtil.DiffResult diff = DiffUtil.calculateDiff(
+                new DiffUtil.Callback() {
+                    @Override public int getOldListSize() { return oldItems.size(); }
+                    @Override public int getNewListSize() { return newItems.size(); }
+                    @Override public boolean areItemsTheSame(int oldPosition, int newPosition) {
+                        return java.util.Objects.equals(
+                                oldItems.get(oldPosition).getStoryId(),
+                                newItems.get(newPosition).getStoryId());
+                    }
+                    @Override public boolean areContentsTheSame(int oldPosition, int newPosition) {
+                        Story oldItem = oldItems.get(oldPosition);
+                        Story newItem = newItems.get(newPosition);
+                        return java.util.Objects.equals(oldItem.getTitle(), newItem.getTitle())
+                                && java.util.Objects.equals(oldItem.getAuthor(), newItem.getAuthor())
+                                && java.util.Objects.equals(oldItem.getDescription(), newItem.getDescription())
+                                && java.util.Objects.equals(oldItem.getCoverUrl(), newItem.getCoverUrl())
+                                && java.util.Objects.equals(oldItem.getCategory(), newItem.getCategory());
+                    }
+                }
+        );
+        isMixedData = false;
         isApiData = true;
-
         apiStories.clear();
+        apiStories.addAll(newItems);
+        diff.dispatchUpdatesTo(this);
+    }
 
-        if (stories != null) {
-            apiStories.addAll(stories);
+    public void setMixedStories(
+            List<StoryEntity> local,
+            List<Story> external
+    ) {
+        List<SearchStoryItem> oldItems = isMixedData
+                ? new ArrayList<>(mixedStories) : new ArrayList<>();
+        List<SearchStoryItem> newItems = new ArrayList<>();
+        if (local != null) {
+            for (StoryEntity item : local) {
+                if (item != null) newItems.add(new SearchStoryItem(item, null));
+            }
+        }
+        if (external != null) {
+            for (Story item : external) {
+                if (item != null) newItems.add(new SearchStoryItem(null, item));
+            }
+        }
+        DiffUtil.DiffResult diff = DiffUtil.calculateDiff(
+                new DiffUtil.Callback() {
+                    @Override public int getOldListSize() { return oldItems.size(); }
+                    @Override public int getNewListSize() { return newItems.size(); }
+                    @Override public boolean areItemsTheSame(int oldPosition, int newPosition) {
+                        return oldItems.get(oldPosition).key().equals(newItems.get(newPosition).key());
+                    }
+                    @Override public boolean areContentsTheSame(int oldPosition, int newPosition) {
+                        return oldItems.get(oldPosition).sameContent(newItems.get(newPosition));
+                    }
+                }
+        );
+        isMixedData = true;
+        localStories.clear();
+        apiStories.clear();
+        mixedStories.clear();
+        mixedStories.addAll(newItems);
+        diff.dispatchUpdatesTo(this);
+    }
+
+    private static final class SearchStoryItem {
+        final StoryEntity localStory;
+        final Story apiStory;
+
+        SearchStoryItem(StoryEntity localStory, Story apiStory) {
+            this.localStory = localStory;
+            this.apiStory = apiStory;
         }
 
-        notifyDataSetChanged();
+        String key() {
+            if (localStory != null) return "local:" + localStory.getStoryId();
+            return "external:" + (apiStory == null ? "" : apiStory.getStoryId());
+        }
+
+        boolean sameContent(SearchStoryItem other) {
+            if (other == null || (localStory == null) != (other.localStory == null)) return false;
+            if (localStory != null) {
+                return java.util.Objects.equals(localStory.getTitle(), other.localStory.getTitle())
+                        && java.util.Objects.equals(localStory.getDescription(), other.localStory.getDescription())
+                        && java.util.Objects.equals(localStory.getCoverUrl(), other.localStory.getCoverUrl());
+            }
+            return apiStory != null && other.apiStory != null
+                    && java.util.Objects.equals(apiStory.getTitle(), other.apiStory.getTitle())
+                    && java.util.Objects.equals(apiStory.getAuthor(), other.apiStory.getAuthor())
+                    && java.util.Objects.equals(apiStory.getDescription(), other.apiStory.getDescription())
+                    && java.util.Objects.equals(apiStory.getCoverUrl(), other.apiStory.getCoverUrl());
+        }
     }
 
     static class StoryViewHolder extends RecyclerView.ViewHolder {

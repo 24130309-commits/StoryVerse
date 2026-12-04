@@ -1,4 +1,3 @@
-
 package com.example.storyverse.viewmodel;
 
 import android.app.Application;
@@ -48,6 +47,9 @@ public class ReaderViewModel extends AndroidViewModel {
     private final MutableLiveData<Boolean> emptyState =
             new MutableLiveData<>(false);
 
+    private final MutableLiveData<Boolean> previewOnly =
+            new MutableLiveData<>(false);
+
     private final MutableLiveData<String> error =
             new MutableLiveData<>();
 
@@ -88,6 +90,10 @@ public class ReaderViewModel extends AndroidViewModel {
         return emptyState;
     }
 
+    public LiveData<Boolean> getPreviewOnly() {
+        return previewOnly;
+    }
+
     public LiveData<String> getError() {
         return error;
     }
@@ -104,8 +110,12 @@ public class ReaderViewModel extends AndroidViewModel {
         readingProgress.setValue(progress);
     }
 
-    // Tải danh sách chương của truyện.
     public void loadChapters(String storyId) {
+        loadChapters(storyId, false);
+    }
+
+    private void loadChapters(String storyId, boolean forceRefresh) {
+
         if (!isValidId(storyId)) {
             loading.setValue(false);
             emptyState.setValue(false);
@@ -113,7 +123,7 @@ public class ReaderViewModel extends AndroidViewModel {
             return;
         }
 
-        currentStoryId = storyId;
+        currentStoryId = storyId.trim();
         currentProgressUserId = null;
 
         int requestId = chapterRequestId.incrementAndGet();
@@ -129,11 +139,17 @@ public class ReaderViewModel extends AndroidViewModel {
         error.setValue(null);
 
         chapterRepository.getChaptersFromCacheOrFirestore(
-                storyId,
+                currentStoryId,
+                forceRefresh,
                 new ChapterRepository.RepositoryCallback<List<ChapterEntity>>() {
+
                     @Override
                     public void onSuccess(List<ChapterEntity> result) {
-                        if (!isCurrentRequest(storyId, requestId)) {
+
+                        if (!isCurrentRequest(
+                                currentStoryId,
+                                requestId
+                        )) {
                             return;
                         }
 
@@ -143,17 +159,26 @@ public class ReaderViewModel extends AndroidViewModel {
                                         : new ArrayList<>();
 
                         chapters.postValue(safeResult);
+
+                        previewOnly.postValue(
+                                chapterRepository.isPreviewOnly(
+                                        currentStoryId
+                                )
+                        );
+
                         loading.postValue(false);
 
-                        boolean isEmpty = safeResult.isEmpty();
-
-                        emptyState.postValue(isEmpty);
+                        emptyState.postValue(safeResult.isEmpty());
                         chapterError.postValue(null);
                     }
 
                     @Override
                     public void onError(Exception e) {
-                        if (!isCurrentRequest(storyId, requestId)) {
+
+                        if (!isCurrentRequest(
+                                currentStoryId,
+                                requestId
+                        )) {
                             return;
                         }
 
@@ -171,20 +196,58 @@ public class ReaderViewModel extends AndroidViewModel {
         );
     }
 
-    // Thử tải lại danh sách chương.
     public void retryLoadChapters() {
         if (isValidId(currentStoryId)) {
-            loadChapters(currentStoryId);
+            loadChapters(currentStoryId, true);
         }
     }
 
+    /**
+     * Chỉ cho phép chọn chương thuộc danh sách chương
+     * đã tải của truyện hiện tại.
+     */
     public void selectChapter(ChapterEntity chapter) {
-        if (chapter == null) {
+
+        if (chapter == null
+                || !isValidId(chapter.getChapterId())) {
+
             error.setValue("Chương không hợp lệ.");
             return;
         }
 
-        currentChapter.setValue(chapter);
+        List<ChapterEntity> chapterList = chapters.getValue();
+
+        if (chapterList == null || chapterList.isEmpty()) {
+            error.setValue("Danh sách chương chưa được tải.");
+            return;
+        }
+
+        int index = findChapterIndex(
+                chapterList,
+                chapter.getChapterId()
+        );
+
+        if (index < 0) {
+            error.setValue(
+                    "Chương không thuộc truyện đang đọc."
+            );
+            return;
+        }
+
+        ChapterEntity verifiedChapter = chapterList.get(index);
+
+        if (!isValidId(verifiedChapter.getStoryId())
+                || !verifiedChapter.getStoryId().equals(
+                currentStoryId
+        )) {
+
+            error.setValue(
+                    "Dữ liệu chương không khớp với truyện hiện tại."
+            );
+            return;
+        }
+
+        currentChapter.setValue(verifiedChapter);
         error.setValue(null);
     }
 
@@ -192,11 +255,13 @@ public class ReaderViewModel extends AndroidViewModel {
             List<ChapterEntity> chapterList,
             String chapterId
     ) {
+
         if (chapterList == null || chapterId == null) {
             return -1;
         }
 
         for (int i = 0; i < chapterList.size(); i++) {
+
             ChapterEntity chapter = chapterList.get(i);
 
             if (chapter != null
@@ -209,10 +274,12 @@ public class ReaderViewModel extends AndroidViewModel {
     }
 
     public void nextChapter() {
+
         List<ChapterEntity> chapterList = chapters.getValue();
         ChapterEntity current = currentChapter.getValue();
 
         if (chapterList == null || chapterList.isEmpty()) {
+            error.setValue("Danh sách chương hiện không có dữ liệu.");
             return;
         }
 
@@ -237,10 +304,12 @@ public class ReaderViewModel extends AndroidViewModel {
     }
 
     public void previousChapter() {
+
         List<ChapterEntity> chapterList = chapters.getValue();
         ChapterEntity current = currentChapter.getValue();
 
         if (chapterList == null || chapterList.isEmpty()) {
+            error.setValue("Danh sách chương hiện không có dữ liệu.");
             return;
         }
 
@@ -264,8 +333,8 @@ public class ReaderViewModel extends AndroidViewModel {
         }
     }
 
-    // Lưu tiến độ đọc trên luồng nền.
     public void saveProgress(ReadingProgressEntity progress) {
+
         if (progress == null) {
             return;
         }
@@ -273,32 +342,46 @@ public class ReaderViewModel extends AndroidViewModel {
         if (!isValidId(progress.getUserId())
                 || !isValidId(progress.getStoryId())
                 || !isValidId(progress.getChapterId())) {
+
             error.postValue("Thông tin tiến độ đọc không hợp lệ.");
             return;
         }
 
         executorService.execute(() -> {
+
             try {
+
                 readingRepository.saveProgress(progress);
 
                 if (progress.getStoryId().equals(currentStoryId)
-                        && progress.getUserId().equals(currentProgressUserId)) {
+                        && progress.getUserId().equals(
+                        currentProgressUserId
+                )) {
+
                     readingProgress.postValue(progress);
                 }
 
             } catch (Exception e) {
+
                 error.postValue(
-                        getErrorMessage(e, "Không thể lưu tiến độ đọc.")
+                        getErrorMessage(
+                                e,
+                                "Không thể lưu tiến độ đọc."
+                        )
                 );
             }
         });
     }
 
-    // Khôi phục tiến độ của người dùng trên một truyện.
     public void loadProgress(String userId, String storyId) {
+
         if (!isValidId(userId) || !isValidId(storyId)) {
+
             progressLoading.setValue(false);
-            error.setValue("Thông tin người dùng hoặc truyện không hợp lệ.");
+
+            error.setValue(
+                    "Thông tin người dùng hoặc truyện không hợp lệ."
+            );
             return;
         }
 
@@ -312,11 +395,19 @@ public class ReaderViewModel extends AndroidViewModel {
         readingProgress.setValue(null);
 
         executorService.execute(() -> {
-            try {
-                ReadingProgressEntity result =
-                        readingRepository.getProgress(userId, storyId);
 
-                if (!isCurrentProgressRequest(userId, storyId)) {
+            try {
+
+                ReadingProgressEntity result =
+                        readingRepository.getProgress(
+                                userId,
+                                storyId
+                        );
+
+                if (!isCurrentProgressRequest(
+                        userId,
+                        storyId
+                )) {
                     return;
                 }
 
@@ -324,21 +415,28 @@ public class ReaderViewModel extends AndroidViewModel {
                 progressLoading.postValue(false);
 
             } catch (Exception e) {
-                if (!isCurrentProgressRequest(userId, storyId)) {
+
+                if (!isCurrentProgressRequest(
+                        userId,
+                        storyId
+                )) {
                     return;
                 }
 
                 progressLoading.postValue(false);
 
                 error.postValue(
-                        getErrorMessage(e, "Không thể tải tiến độ đọc.")
+                        getErrorMessage(
+                                e,
+                                "Không thể tải tiến độ đọc."
+                        )
                 );
             }
         });
     }
 
-    // Lưu lịch sử mỗi khi người dùng mở một chương.
     public void saveHistory(ReadingHistoryEntity history) {
+
         if (history == null) {
             return;
         }
@@ -346,103 +444,44 @@ public class ReaderViewModel extends AndroidViewModel {
         if (!isValidId(history.getUserId())
                 || !isValidId(history.getStoryId())
                 || !isValidId(history.getChapterId())) {
+
             error.postValue("Thông tin lịch sử đọc không hợp lệ.");
             return;
         }
 
         executorService.execute(() -> {
+
             try {
+
                 readingRepository.insertHistory(history);
+
             } catch (Exception e) {
+
                 error.postValue(
-                        getErrorMessage(e, "Không thể lưu lịch sử đọc.")
+                        getErrorMessage(
+                                e,
+                                "Không thể lưu lịch sử đọc."
+                        )
                 );
             }
         });
     }
 
-    // Tạo dữ liệu chương mẫu để kiểm thử Reader.
-    public void insertSampleChapters(String storyId) {
-        if (!isValidId(storyId)) {
-            return;
-        }
+    private boolean isCurrentRequest(
+            String storyId,
+            int requestId
+    ) {
 
-        List<ChapterEntity> sampleChapters = new ArrayList<>();
-        long currentTime = System.currentTimeMillis();
-
-        sampleChapters.add(
-                new ChapterEntity(
-                        "chapter_demo_001",
-                        storyId,
-                        1,
-                        "Ngày đầu tiên",
-                        "Buổi sáng hôm ấy, thành phố vẫn còn chìm trong những tia nắng dịu dàng. "
-                                + "Minh Thuận bước chậm trên con đường quen thuộc đến trường. "
-                                + "Mọi thứ dường như vẫn bình thường, cho đến khi cậu vô tình gặp một cô gái đang đứng bên cạnh cổng trường.\n\n"
-                                + "Cô gái ấy đang loay hoay tìm kiếm thứ gì đó trong chiếc túi nhỏ. "
-                                + "Thuận nhìn thấy một quyển sách rơi dưới chân cô và nhẹ nhàng nhặt lên.\n\n"
-                                + "Đó chỉ là một khoảnh khắc rất nhỏ, nhưng đôi khi những câu chuyện đẹp lại bắt đầu từ những điều giản dị như thế.",
-                        120,
-                        currentTime,
-                        currentTime,
-                        currentTime
-                )
-        );
-
-        sampleChapters.add(
-                new ChapterEntity(
-                        "chapter_demo_002",
-                        storyId,
-                        2,
-                        "Một lần gặp lại",
-                        "Ngày hôm sau, Thuận không nghĩ rằng mình sẽ gặp lại cô gái ấy nhanh đến vậy.\n\n"
-                                + "Trong giờ nghỉ, cậu bước ra hành lang và nhìn thấy cô đang đứng một mình bên cửa sổ. "
-                                + "Ánh nắng buổi trưa nhẹ nhàng rơi xuống mái tóc của cô.\n\n"
-                                + "Hai người bắt đầu trò chuyện. Ban đầu chỉ là vài câu hỏi đơn giản về bài học và lớp học. "
-                                + "Nhưng cuộc trò chuyện kéo dài lâu hơn cả hai người tưởng.\n\n"
-                                + "Từ hôm đó, những lần gặp nhau tình cờ bắt đầu xuất hiện nhiều hơn.",
-                        135,
-                        currentTime,
-                        currentTime,
-                        currentTime
-                )
-        );
-
-        sampleChapters.add(
-                new ChapterEntity(
-                        "chapter_demo_003",
-                        storyId,
-                        3,
-                        "Khoảng cách gần hơn",
-                        "Những ngày tiếp theo trôi qua nhẹ nhàng.\n\n"
-                                + "Thuận và cô cùng nhau làm một bài tập nhóm. "
-                                + "Những cuộc trò chuyện ngắn dần trở nên tự nhiên hơn.\n\n"
-                                + "Có những lúc cả hai chỉ ngồi cạnh nhau mà không cần nói quá nhiều. "
-                                + "Nhưng chính những khoảng lặng ấy lại khiến Thuận nhận ra rằng cô gái trước mặt đã trở nên đặc biệt với mình.\n\n"
-                                + "Cậu bắt đầu mong chờ những ngày đến lớp, chỉ để có thể nhìn thấy cô thêm một lần.",
-                        150,
-                        currentTime,
-                        currentTime,
-                        currentTime
-                )
-        );
-
-        chapterRepository.insertChapters(
-                sampleChapters,
-                () -> loadChapters(storyId),
-                e -> error.postValue(
-                        getErrorMessage(e, "Không thể tạo chương mẫu.")
-                )
-        );
-    }
-
-    private boolean isCurrentRequest(String storyId, int requestId) {
         return storyId != null
                 && storyId.equals(currentStoryId)
                 && chapterRequestId.get() == requestId;
     }
 
-    private boolean isCurrentProgressRequest(String userId, String storyId) {
+    private boolean isCurrentProgressRequest(
+            String userId,
+            String storyId
+    ) {
+
         return storyId != null
                 && userId != null
                 && storyId.equals(currentStoryId)
@@ -453,7 +492,11 @@ public class ReaderViewModel extends AndroidViewModel {
         return id != null && !id.trim().isEmpty();
     }
 
-    private String getErrorMessage(Exception e, String defaultMessage) {
+    private String getErrorMessage(
+            Exception e,
+            String defaultMessage
+    ) {
+
         return e != null
                 && e.getMessage() != null
                 && !e.getMessage().trim().isEmpty()
@@ -471,6 +514,7 @@ public class ReaderViewModel extends AndroidViewModel {
 
     @Override
     protected void onCleared() {
+
         super.onCleared();
 
         chapterRequestId.incrementAndGet();

@@ -34,7 +34,11 @@ public interface CategoryDao {
             String iconUrl
     );
 
-    @Query("SELECT * FROM categories ORDER BY name ASC")
+    @Query("SELECT DISTINCT c.* FROM categories AS c " +
+            "INNER JOIN story_categories AS sc ON sc.categoryId = c.categoryId " +
+            "INNER JOIN stories AS s ON s.storyId = sc.storyId " +
+            "WHERE s.status = 'published' " +
+            "ORDER BY c.name ASC")
     List<CategoryEntity> getAllCategories();
 
     @Delete

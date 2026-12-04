@@ -1020,6 +1020,26 @@ public class StoryRepository {
         });
     }
 
+    public void searchPublishedStoriesByCategory(
+            String keyword,
+            String categoryName,
+            RepositoryCallback<List<StoryEntity>> callback
+    ) {
+        executorService.execute(() -> {
+            try {
+                List<StoryEntity> stories = storyDao.searchPublishedStoriesByCategory(
+                        keyword == null ? "" : keyword.trim(),
+                        categoryName == null ? "" : categoryName.trim()
+                );
+                mainHandler.post(() -> {
+                    if (callback != null) callback.onSuccess(stories);
+                });
+            } catch (Exception error) {
+                postError(callback, error);
+            }
+        });
+    }
+
     // =====================================================
     // 15. STORY DETAIL - TRUYỆN ĐÃ XUẤT BẢN
     // =====================================================

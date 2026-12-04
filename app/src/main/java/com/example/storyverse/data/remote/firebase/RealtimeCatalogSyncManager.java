@@ -16,8 +16,10 @@ import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.ListenerRegistration;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -465,7 +467,9 @@ public class RealtimeCatalogSyncManager {
                         }
 
                         if (!stories.isEmpty()) {
-                            database.storyDao().insertStories(stories);
+                            database.storyDao().insertStories(
+                                    mergeStoriesWithCachedData(stories)
+                            );
                         }
 
                         if (!validRelations.isEmpty()) {
@@ -501,6 +505,62 @@ public class RealtimeCatalogSyncManager {
                     e
             );
         }
+    }
+
+    /**
+     * Firestore snapshots may omit optional metadata (including chapterCount).
+     * Merge those missing fields with Room so a partial remote document cannot
+     * erase metadata already present in the user's local catalog.
+     */
+    private List<StoryEntity> mergeStoriesWithCachedData(
+            List<StoryEntity> incomingStories
+    ) {
+        List<String> incomingIds = new ArrayList<>(incomingStories.size());
+        for (StoryEntity incoming : incomingStories) {
+            if (incoming != null && isNotEmpty(incoming.getStoryId())) {
+                incomingIds.add(incoming.getStoryId());
+            }
+        }
+        Map<String, StoryEntity> cachedById = new HashMap<>();
+        if (!incomingIds.isEmpty()) {
+            List<StoryEntity> cachedStories = database.storyDao()
+                    .getStoriesByIds(incomingIds);
+            for (StoryEntity cached : cachedStories) {
+                cachedById.put(cached.getStoryId(), cached);
+            }
+        }
+
+        List<StoryEntity> merged = new ArrayList<>(incomingStories.size());
+        for (StoryEntity incoming : incomingStories) {
+            if (incoming == null || !isNotEmpty(incoming.getStoryId())) {
+                continue;
+            }
+
+            StoryEntity cached = cachedById.get(incoming.getStoryId());
+            if (cached != null) {
+                if (!isNotEmpty(incoming.getTitle())) incoming.setTitle(cached.getTitle());
+                if (!isNotEmpty(incoming.getDescription())) incoming.setDescription(cached.getDescription());
+                if (!isNotEmpty(incoming.getCoverUrl())) incoming.setCoverUrl(cached.getCoverUrl());
+                if (!isNotEmpty(incoming.getAuthorId())) incoming.setAuthorId(cached.getAuthorId());
+                if (!isNotEmpty(incoming.getStatus())) incoming.setStatus(cached.getStatus());
+                if (!isNotEmpty(incoming.getLanguage())) incoming.setLanguage(cached.getLanguage());
+                if (!isNotEmpty(incoming.getAgeRating())) incoming.setAgeRating(cached.getAgeRating());
+                if (!isNotEmpty(incoming.getSource())) incoming.setSource(cached.getSource());
+                if (!isNotEmpty(incoming.getSourceUrl())) incoming.setSourceUrl(cached.getSourceUrl());
+                if (!isNotEmpty(incoming.getLicense())) incoming.setLicense(cached.getLicense());
+
+                if (incoming.getViewCount() <= 0) incoming.setViewCount(cached.getViewCount());
+                if (incoming.getFavoriteCount() <= 0) incoming.setFavoriteCount(cached.getFavoriteCount());
+                if (incoming.getRatingAverage() <= 0) incoming.setRatingAverage(cached.getRatingAverage());
+                if (incoming.getRatingCount() <= 0) incoming.setRatingCount(cached.getRatingCount());
+                if (incoming.getChapterCount() <= 0) incoming.setChapterCount(cached.getChapterCount());
+                if (incoming.getPreviewChapterCount() <= 0) incoming.setPreviewChapterCount(cached.getPreviewChapterCount());
+                if (incoming.getCreatedAt() <= 0) incoming.setCreatedAt(cached.getCreatedAt());
+                if (incoming.getUpdatedAt() <= 0) incoming.setUpdatedAt(cached.getUpdatedAt());
+            }
+            merged.add(incoming);
+        }
+        return merged;
     }
 
     // =========================================
@@ -542,6 +602,7 @@ public class RealtimeCatalogSyncManager {
         );
 
         item.setSource(doc.getString("source"));
+        item.setDataSource(doc.getString("dataSource"));
         item.setSourceUrl(doc.getString("sourceUrl"));
         item.setLicense(doc.getString("license"));
 

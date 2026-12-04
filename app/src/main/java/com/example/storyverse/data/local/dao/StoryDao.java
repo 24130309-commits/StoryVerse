@@ -24,11 +24,15 @@ public interface StoryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     void insertStories(List<StoryEntity> stories);
 
-    @Query("SELECT * FROM stories ORDER BY createdAt DESC")
+    @Query("SELECT * FROM stories " +
+            "ORDER BY createdAt DESC")
     List<StoryEntity> getAllStories();
 
     @Query("SELECT * FROM stories WHERE storyId = :storyId LIMIT 1")
     StoryEntity getStoryById(String storyId);
+
+    @Query("SELECT * FROM stories WHERE storyId IN (:storyIds)")
+    List<StoryEntity> getStoriesByIds(List<String> storyIds);
 
     @Query(
             "SELECT * FROM stories " +
@@ -170,15 +174,35 @@ public interface StoryDao {
     // =====================================================
 
     @Query(
-            "SELECT * FROM stories " +
-                    "WHERE status = 'published' " +
+            "SELECT s.* FROM stories AS s " +
+                    "WHERE s.status = 'published' " +
                     "AND (" +
-                    "title LIKE '%' || :keyword || '%' " +
-                    "OR description LIKE '%' || :keyword || '%'" +
+                    "s.title LIKE '%' || :keyword || '%' " +
+                    "OR s.description LIKE '%' || :keyword || '%' " +
+                    "OR EXISTS (SELECT 1 FROM authors AS a " +
+                    "WHERE a.authorId = s.authorId " +
+                    "AND a.name LIKE '%' || :keyword || '%')" +
                     ") " +
-                    "ORDER BY createdAt DESC"
+                    "ORDER BY s.createdAt DESC"
     )
     List<StoryEntity> searchPublishedStories(String keyword);
+
+    @Query(
+            "SELECT DISTINCT s.* FROM stories AS s " +
+                    "LEFT JOIN authors AS a ON a.authorId = s.authorId " +
+                    "INNER JOIN story_categories AS sc ON sc.storyId = s.storyId " +
+                    "INNER JOIN categories AS c ON c.categoryId = sc.categoryId " +
+                    "WHERE s.status = 'published' " +
+                    "AND LOWER(c.name) = LOWER(:categoryName) " +
+                    "AND (s.title LIKE '%' || :keyword || '%' " +
+                    "OR s.description LIKE '%' || :keyword || '%' " +
+                    "OR a.name LIKE '%' || :keyword || '%') " +
+                    "ORDER BY s.createdAt DESC"
+    )
+    List<StoryEntity> searchPublishedStoriesByCategory(
+            String keyword,
+            String categoryName
+    );
 
     @Query(
             "SELECT * FROM stories " +
@@ -207,6 +231,9 @@ public interface StoryDao {
                     "LIMIT 1"
     )
     StoryEntity getPublishedStoryById(String storyId);
+
+    @Query("UPDATE stories SET chapterCount = :chapterCount WHERE storyId = :storyId")
+    void updateChapterCountFromChapters(String storyId, long chapterCount);
 
     // =====================================================
     // THỐNG KÊ

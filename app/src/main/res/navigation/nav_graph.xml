@@ -21,6 +21,12 @@
             android:id="@+id/action_loginFragment_to_registerFragment"
             app:destination="@id/registerFragment" />
 
+        <action
+            android:id="@+id/action_loginFragment_to_homeAsGuest"
+            app:destination="@id/homeFragment2"
+            app:popUpTo="@id/loginFragment"
+            app:popUpToInclusive="true" />
+
     </fragment>
 
     <fragment
@@ -112,6 +118,12 @@
             app:destination="@id/readerFragment" />
 
         <action
+            android:id="@+id/action_storyDetailFragment_to_loginFragment"
+            app:destination="@id/loginFragment"
+            app:popUpTo="@id/nav_graph"
+            app:popUpToInclusive="true" />
+
+        <action
             android:id="@+id/action_storyDetailFragment_to_communityFragment"
             app:destination="@id/communityFragment" />
 
@@ -128,6 +140,10 @@
         <argument
             android:name="storyId"
             app:argType="string" />
+
+        <action
+            android:id="@+id/action_readerFragment_to_aiFragment"
+            app:destination="@id/aiFragment" />
 
     </fragment>
 
@@ -179,7 +195,20 @@
         android:id="@+id/aiFragment"
         android:name="com.example.storyverse.ui.ai.AiFragment"
         android:label="Trợ lý AI"
-        tools:layout="@layout/fragment_ai" />
+        tools:layout="@layout/fragment_ai">
+        <argument
+            android:name="storyId"
+            app:argType="string"
+            app:nullable="true" />
+        <argument
+            android:name="chapterId"
+            app:argType="string"
+            app:nullable="true" />
+        <argument
+            android:name="storyTitle"
+            app:argType="string"
+            app:nullable="true" />
+    </fragment>
 
     <!-- Community -->
 
@@ -187,6 +216,10 @@
         android:id="@+id/communityFragment"
         android:name="com.example.storyverse.ui.community.CommunityFragment"
         android:label="Cộng đồng"
-        tools:layout="@layout/fragment_community" />
+        tools:layout="@layout/fragment_community">
+        <argument
+            android:name="storyId"
+            app:argType="string" />
+    </fragment>
 
 </navigation>

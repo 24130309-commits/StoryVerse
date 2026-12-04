@@ -13,6 +13,7 @@ import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.navigation.fragment.NavHostFragment;
@@ -91,9 +92,17 @@ public class LibraryFragment extends Fragment {
                 requireContext()
         );
 
+        Bundle arguments = getArguments();
+        if (arguments != null) {
+            int requestedTab = arguments.getInt("libraryTab", TAB_FAVORITES);
+            if (requestedTab >= TAB_FAVORITES && requestedTab <= TAB_HISTORY) {
+                currentTab = requestedTab;
+            }
+        }
+
         observeViewModel();
 
-        selectTab(TAB_FAVORITES, false);
+        selectTab(currentTab, false);
     }
 
     private void bindViews(View view) {
@@ -281,13 +290,15 @@ public class LibraryFragment extends Fragment {
             Button button,
             boolean selected
     ) {
-        int backgroundColor = selected
-                ? 0xFF5B4BDB
-                : 0xFFF0EEFA;
+        int backgroundColor = ContextCompat.getColor(
+                requireContext(),
+                selected ? R.color.primary : R.color.surface_variant
+        );
 
-        int textColor = selected
-                ? 0xFFFFFFFF
-                : 0xFF625D70;
+        int textColor = ContextCompat.getColor(
+                requireContext(),
+                selected ? R.color.on_primary : R.color.text_secondary
+        );
 
         button.setBackgroundTintList(
                 ColorStateList.valueOf(backgroundColor)

@@ -3,12 +3,12 @@
 
     <item
         android:state_enabled="false"
-        android:color="#BDBDBD" />
+        android:color="@color/text_secondary" />
 
     <item
         android:state_pressed="true"
-        android:color="#4527A0" />
+        android:color="@color/primary_dark" />
 
-    <item android:color="#673AB7" />
+    <item android:color="@color/primary" />
 
 </selector>

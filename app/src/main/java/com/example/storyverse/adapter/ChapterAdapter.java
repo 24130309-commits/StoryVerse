@@ -1,6 +1,5 @@
 package com.example.storyverse.adapter;
 
-import android.graphics.Color;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -8,6 +7,8 @@ import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.core.content.ContextCompat;
+import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.storyverse.R;
@@ -84,7 +85,7 @@ public class ChapterAdapter
             );
 
             holder.tvChapterNumber.setTextColor(
-                    Color.parseColor("#7059D9")
+                    ContextCompat.getColor(holder.itemView.getContext(), R.color.primary)
             );
 
             holder.tvChapterNumber.setBackgroundResource(
@@ -92,14 +93,14 @@ public class ChapterAdapter
             );
 
             holder.tvChapterTitle.setTextColor(
-                    Color.parseColor("#7059D9")
+                    ContextCompat.getColor(holder.itemView.getContext(), R.color.primary)
             );
 
             holder.tvChapterStatus.setVisibility(View.VISIBLE);
             holder.ivChapterSelected.setVisibility(View.VISIBLE);
 
             holder.ivChapterSelected.setColorFilter(
-                    Color.parseColor("#7059D9")
+                    ContextCompat.getColor(holder.itemView.getContext(), R.color.primary)
             );
 
         } else {
@@ -108,7 +109,7 @@ public class ChapterAdapter
             );
 
             holder.tvChapterNumber.setTextColor(
-                    Color.parseColor("#555555")
+                    ContextCompat.getColor(holder.itemView.getContext(), R.color.text_secondary)
             );
 
             holder.tvChapterNumber.setBackgroundResource(
@@ -116,7 +117,7 @@ public class ChapterAdapter
             );
 
             holder.tvChapterTitle.setTextColor(
-                    Color.parseColor("#222222")
+                    ContextCompat.getColor(holder.itemView.getContext(), R.color.text_primary)
             );
 
             holder.tvChapterStatus.setVisibility(View.GONE);
@@ -148,13 +149,31 @@ public class ChapterAdapter
 
     // Cập nhật danh sách chương
     public void setChapters(List<ChapterEntity> newChapters) {
+        List<ChapterEntity> oldItems = new ArrayList<>(chapters);
+        List<ChapterEntity> newItems = newChapters == null
+                ? new ArrayList<>() : new ArrayList<>(newChapters);
+        DiffUtil.DiffResult diff = DiffUtil.calculateDiff(
+                new DiffUtil.Callback() {
+                    @Override public int getOldListSize() { return oldItems.size(); }
+                    @Override public int getNewListSize() { return newItems.size(); }
+                    @Override public boolean areItemsTheSame(int oldPosition, int newPosition) {
+                        return oldItems.get(oldPosition).getChapterId().equals(
+                                newItems.get(newPosition).getChapterId());
+                    }
+                    @Override public boolean areContentsTheSame(int oldPosition, int newPosition) {
+                        ChapterEntity oldItem = oldItems.get(oldPosition);
+                        ChapterEntity newItem = newItems.get(newPosition);
+                        return oldItem.getChapterNumber() == newItem.getChapterNumber()
+                                && java.util.Objects.equals(oldItem.getTitle(), newItem.getTitle())
+                                && java.util.Objects.equals(oldItem.getContent(), newItem.getContent())
+                                && oldItem.getWordCount() == newItem.getWordCount()
+                                && oldItem.getPublishedAt() == newItem.getPublishedAt();
+                    }
+                }
+        );
         chapters.clear();
-
-        if (newChapters != null) {
-            chapters.addAll(newChapters);
-        }
-
-        notifyDataSetChanged();
+        chapters.addAll(newItems);
+        diff.dispatchUpdatesTo(this);
     }
 
     // Cập nhật chương đang đọc

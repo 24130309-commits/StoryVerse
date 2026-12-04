@@ -92,4 +92,12 @@ public class ReadingRepository {
     public void deleteAllHistoryByUserId(String userId) {
         readingHistoryDao.deleteAllHistoryByUserId(userId);
     }
+
+    public void migrateGuestReadingData(String oldUserId, String newUserId) {
+        if (oldUserId == null || newUserId == null
+                || oldUserId.trim().isEmpty() || newUserId.trim().isEmpty()
+                || oldUserId.equals(newUserId)) return;
+        readingProgressDao.migrateGuestProgress(oldUserId, newUserId);
+        readingHistoryDao.migrateGuestHistory(oldUserId, newUserId);
+    }
 }

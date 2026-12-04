@@ -4,7 +4,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#F8F7FA"
+    android:background="@color/background"
     android:fillViewport="true"
     android:clipToPadding="false"
     tools:context=".ui.story.StoryDetailFragment">
@@ -32,7 +32,7 @@
                 android:contentDescription="Quay lại"
                 android:padding="11dp"
                 android:src="@drawable/ic_arrow_back_24"
-                app:tint="#6842B8" />
+                app:tint="@color/primary" />
 
             <TextView
                 android:layout_width="0dp"
@@ -40,7 +40,7 @@
                 android:layout_marginStart="14dp"
                 android:layout_weight="1"
                 android:text="Chi tiết truyện"
-                android:textColor="#24212B"
+                android:textColor="@color/text_primary"
                 android:textSize="20sp"
                 android:textStyle="bold" />
 
@@ -59,7 +59,7 @@
             <FrameLayout
                 android:layout_width="112dp"
                 android:layout_height="160dp"
-                android:background="#EEEAF6"
+                android:background="@color/surface_variant"
                 android:clipToOutline="true">
 
                 <ImageView
@@ -76,7 +76,7 @@
                     android:layout_width="30dp"
                     android:layout_height="30dp"
                     android:layout_gravity="center"
-                    android:indeterminateTint="#6842B8"
+                    android:indeterminateTint="@color/primary"
                     android:visibility="gone" />
 
             </FrameLayout>
@@ -96,7 +96,7 @@
                     android:ellipsize="end"
                     android:maxLines="3"
                     android:text="Đang tải tên truyện..."
-                    android:textColor="#24212B"
+                    android:textColor="@color/text_primary"
                     android:textSize="19sp"
                     android:textStyle="bold" />
 
@@ -108,7 +108,7 @@
                     android:ellipsize="end"
                     android:maxLines="2"
                     android:text="Tác giả: Đang cập nhật"
-                    android:textColor="#77727F"
+                    android:textColor="@color/text_secondary"
                     android:textSize="13sp" />
 
                 <TextView
@@ -122,7 +122,7 @@
                     android:paddingTop="6dp"
                     android:paddingBottom="6dp"
                     android:text="Đang phát hành"
-                    android:textColor="#6842B8"
+                    android:textColor="@color/primary"
                     android:textSize="11sp"
                     android:textStyle="bold" />
 
@@ -132,7 +132,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="13dp"
                     android:text="0 chương • 0 lượt thích"
-                    android:textColor="#77727F"
+                    android:textColor="@color/text_secondary"
                     android:textSize="12sp" />
 
             </LinearLayout>
@@ -151,11 +151,11 @@
                 android:layout_width="0dp"
                 android:layout_height="52dp"
                 android:layout_weight="1"
-                android:backgroundTint="#6842B8"
+                android:backgroundTint="@color/primary"
                 android:minHeight="52dp"
                 android:text="Đọc truyện ngay"
                 android:textAllCaps="false"
-                android:textColor="#FFFFFF"
+                android:textColor="@color/surface"
                 android:textSize="15sp"
                 android:textStyle="bold" />
 
@@ -168,9 +168,19 @@
                 android:contentDescription="Thêm vào yêu thích"
                 android:padding="14dp"
                 android:src="@drawable/ic_favorite_outline"
-                app:tint="#6842B8" />
+                app:tint="@color/primary" />
 
         </LinearLayout>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnOpenDiscussion"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="10dp"
+            android:text="Đọc và viết bình luận"
+            android:textAllCaps="false"
+            app:cornerRadius="14dp" />
 
         <!-- Description -->
         <LinearLayout
@@ -185,7 +195,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="Giới thiệu nội dung"
-                android:textColor="#24212B"
+                android:textColor="@color/text_primary"
                 android:textSize="18sp"
                 android:textStyle="bold" />
 
@@ -193,7 +203,7 @@
                 android:layout_width="38dp"
                 android:layout_height="3dp"
                 android:layout_marginTop="9dp"
-                android:background="#8B6BD1" />
+                android:background="@color/primary_light" />
 
             <TextView
                 android:id="@+id/tvStoryDescription"
@@ -202,7 +212,7 @@
                 android:layout_marginTop="14dp"
                 android:lineSpacingExtra="5dp"
                 android:text="Chưa có mô tả cho truyện này."
-                android:textColor="#55515D"
+                android:textColor="@color/text_secondary"
                 android:textSize="14sp" />
 
         </LinearLayout>
@@ -224,7 +234,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Danh sách chương"
-                    android:textColor="#24212B"
+                    android:textColor="@color/text_primary"
                     android:textSize="18sp"
                     android:textStyle="bold" />
 
@@ -233,7 +243,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
                     android:text="Chọn chương để bắt đầu đọc"
-                    android:textColor="#99939F"
+                    android:textColor="@color/text_secondary"
                     android:textSize="12sp" />
 
             </LinearLayout>
@@ -248,11 +258,27 @@
                 android:paddingTop="6dp"
                 android:paddingBottom="6dp"
                 android:text="0 chương"
-                android:textColor="#6842B8"
+                android:textColor="@color/primary"
                 android:textSize="12sp"
                 android:textStyle="bold" />
 
         </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvChapterAccessNote"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_story_status"
+            android:clickable="true"
+            android:focusable="true"
+            android:foreground="?attr/selectableItemBackground"
+            android:padding="12dp"
+            android:text="Đăng nhập để đọc toàn bộ chương"
+            android:textColor="@color/primary"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
 
         <!-- Chapter loading -->
         <ProgressBar
@@ -262,7 +288,7 @@
             android:layout_height="32dp"
             android:layout_gravity="center_horizontal"
             android:layout_marginTop="24dp"
-            android:indeterminateTint="#6842B8"
+            android:indeterminateTint="@color/primary"
             android:visibility="gone" />
 
         <!-- Chapter empty -->
@@ -275,7 +301,7 @@
             android:gravity="center"
             android:padding="24dp"
             android:text="Truyện chưa có chương nào."
-            android:textColor="#77727F"
+            android:textColor="@color/text_secondary"
             android:textSize="14sp"
             android:visibility="gone" />
 
@@ -289,7 +315,7 @@
             android:gravity="center"
             android:padding="24dp"
             android:text="Không thể tải danh sách chương."
-            android:textColor="#D94F64"
+            android:textColor="@color/error"
             android:textSize="14sp"
             android:visibility="gone" />
 

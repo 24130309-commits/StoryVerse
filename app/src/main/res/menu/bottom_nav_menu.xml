@@ -3,22 +3,22 @@
 
     <item
         android:id="@+id/homeFragment2"
-        android:icon="@android:drawable/ic_menu_view"
+        android:icon="@drawable/ic_nav_home"
         android:title="Trang chủ" />
 
     <item
         android:id="@+id/exploreFragment"
-        android:icon="@android:drawable/ic_menu_search"
+        android:icon="@drawable/ic_nav_explore"
         android:title="Khám phá" />
 
     <item
         android:id="@+id/libraryFragment"
-        android:icon="@android:drawable/ic_menu_agenda"
+        android:icon="@drawable/ic_nav_library"
         android:title="Thư viện" />
 
     <item
         android:id="@+id/profileFragment"
-        android:icon="@android:drawable/ic_menu_myplaces"
+        android:icon="@drawable/ic_nav_profile"
         android:title="Cá nhân" />
 
 </menu>

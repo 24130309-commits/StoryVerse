@@ -13,3 +13,7 @@
 .externalNativeBuild
 .cxx
 local.properties
+/.android-user/
+/.gradle-user/
+__pycache__/
+*.py[cod]

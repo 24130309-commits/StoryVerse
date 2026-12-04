@@ -18,17 +18,24 @@ import androidx.lifecycle.ViewModelProvider;
 import androidx.navigation.NavController;
 import androidx.navigation.Navigation;
 import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.storyverse.R;
 import com.example.storyverse.adapter.StoryAdapter;
+import com.example.storyverse.data.local.entity.AuthorEntity;
+import com.example.storyverse.data.local.entity.CategoryEntity;
 import com.example.storyverse.data.local.entity.StoryEntity;
+import com.example.storyverse.data.repository.StoryRepository;
 import com.example.storyverse.viewmodel.ExploreViewModel;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
 
 public class ExploreFragment extends Fragment {
+
+    private StoryRepository metadataRepository;
+    private int metadataRequest = 0;
 
     private MaterialCardView cardExploreSearch;
 
@@ -79,6 +86,7 @@ public class ExploreFragment extends Fragment {
 
         viewModel = new ViewModelProvider(this)
                 .get(ExploreViewModel.class);
+        metadataRepository = new StoryRepository(requireContext());
 
         setupRecyclerViews();
         setupListeners();
@@ -139,12 +147,10 @@ public class ExploreFragment extends Fragment {
 
         rvFeaturedStories.setAdapter(featuredAdapter);
 
-        rvExploreStories.setLayoutManager(
-                new LinearLayoutManager(requireContext())
-        );
+        rvExploreStories.setLayoutManager(new GridLayoutManager(requireContext(), 2));
 
         exploreAdapter = new StoryAdapter(
-                StoryAdapter.MODE_VERTICAL,
+                StoryAdapter.MODE_GRID,
                 this::openStoryDetail
         );
 
@@ -211,6 +217,49 @@ public class ExploreFragment extends Fragment {
         tvExploreSort.setOnClickListener(
                 this::showSortMenu
         );
+    }
+
+    private void loadStoryMetadata(java.util.List<StoryEntity> stories) {
+        if (metadataRepository == null || stories == null || stories.isEmpty()) return;
+        final int request = ++metadataRequest;
+        metadataRepository.getAuthors(new StoryRepository.RepositoryCallback<java.util.List<AuthorEntity>>() {
+            @Override public void onSuccess(java.util.List<AuthorEntity> authors) {
+                if (!isAdded() || request != metadataRequest) return;
+                java.util.Map<String, String> authorNames = new java.util.HashMap<>();
+                if (authors != null) for (AuthorEntity author : authors) {
+                    if (author != null && author.getAuthorId() != null && author.getName() != null)
+                        authorNames.put(author.getAuthorId(), author.getName());
+                }
+                java.util.Map<String, String> genres = new java.util.HashMap<>();
+                int[] completed = {0};
+                for (StoryEntity story : stories) {
+                    if (story == null || story.getStoryId() == null) { completed[0]++; continue; }
+                    metadataRepository.getCategoriesByStoryId(story.getStoryId(),
+                            new StoryRepository.RepositoryCallback<java.util.List<CategoryEntity>>() {
+                                @Override public void onSuccess(java.util.List<CategoryEntity> categories) {
+                                    if (!isAdded() || request != metadataRequest) return;
+                                    if (categories != null) {
+                                        java.util.List<String> names = new java.util.ArrayList<>();
+                                        for (CategoryEntity category : categories) {
+                                            if (category != null && category.getName() != null
+                                                    && !category.getName().trim().isEmpty()) names.add(category.getName().trim());
+                                        }
+                                        if (!names.isEmpty()) genres.put(story.getStoryId(), android.text.TextUtils.join(", ", names));
+                                    }
+                                    if (++completed[0] >= stories.size()) exploreAdapter.setLocalMetadata(authorNames, genres);
+                                }
+                                @Override public void onError(Exception error) {
+                                    if (!isAdded() || request != metadataRequest) return;
+                                    if (++completed[0] >= stories.size()) exploreAdapter.setLocalMetadata(authorNames, genres);
+                                }
+                            });
+                }
+                if (completed[0] >= stories.size()) exploreAdapter.setLocalMetadata(authorNames, genres);
+            }
+            @Override public void onError(Exception error) {
+                if (isAdded() && request == metadataRequest) exploreAdapter.setLocalMetadata(null, null);
+            }
+        });
     }
 
     private void showSortMenu(View anchor) {
@@ -299,11 +348,17 @@ public class ExploreFragment extends Fragment {
                 stories -> featuredAdapter.setStories(stories)
         );
 
+        viewModel.getCategories().observe(
+                getViewLifecycleOwner(),
+                this::renderCategoryChips
+        );
+
         viewModel.getExploreStories().observe(
                 getViewLifecycleOwner(),
                 stories -> {
 
                     exploreAdapter.setStories(stories);
+                    loadStoryMetadata(stories);
 
                     boolean isEmpty =
                             stories == null || stories.isEmpty();
@@ -339,6 +394,43 @@ public class ExploreFragment extends Fragment {
                     }
                 }
         );
+    }
+
+    private void renderCategoryChips(java.util.List<com.example.storyverse.data.local.entity.CategoryEntity> categories) {
+        if (chipGroupExploreCategory == null || !isAdded()) return;
+        chipGroupExploreCategory.setOnCheckedStateChangeListener(null);
+        chipGroupExploreCategory.removeAllViews();
+        chipExploreAll = createCategoryChip("Tất cả");
+        chipExploreAll.setId(View.generateViewId());
+        chipExploreAll.setChecked(true);
+        chipGroupExploreCategory.addView(chipExploreAll);
+        if (categories != null) {
+            for (com.example.storyverse.data.local.entity.CategoryEntity category : categories) {
+                if (category == null || category.getName() == null
+                        || category.getName().trim().isEmpty()) continue;
+                chipGroupExploreCategory.addView(createCategoryChip(category.getName().trim()));
+            }
+        }
+        chipGroupExploreCategory.setOnCheckedStateChangeListener((group, checkedIds) -> {
+            if (checkedIds == null || checkedIds.isEmpty()) return;
+            Chip selected = group.findViewById(checkedIds.get(0));
+            if (selected == null) return;
+            String categoryName = selected.getText().toString();
+            tvExploreSectionTitle.setText("Tất cả".equalsIgnoreCase(categoryName)
+                    ? "Toàn bộ truyện" : "Thể loại: " + categoryName);
+            viewModel.selectCategory(categoryName);
+        });
+    }
+
+    private Chip createCategoryChip(String name) {
+        Chip chip = new Chip(requireContext(), null,
+                com.google.android.material.R.attr.chipStyle);
+        chip.setId(View.generateViewId());
+        chip.setText(name);
+        chip.setCheckable(true);
+        chip.setClickable(true);
+        chip.setEnsureMinTouchTargetSize(true);
+        return chip;
     }
 
     private void navigateToSearch() {

@@ -24,6 +24,7 @@ import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 import androidx.navigation.Navigation;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -31,9 +32,11 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.storyverse.R;
 import com.example.storyverse.adapter.StoryAdapter;
+import com.example.storyverse.data.local.entity.AuthorEntity;
 import com.example.storyverse.data.local.entity.StoryEntity;
 import com.example.storyverse.data.model.Story;
 import com.example.storyverse.data.repository.MultiSourceStoryRepository;
+import com.example.storyverse.data.repository.StoryRepository;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
 
@@ -41,6 +44,7 @@ import org.json.JSONArray;
 
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -79,6 +83,7 @@ public class SearchFragment extends Fragment {
     private LinearLayout containerSearchSuggestions;
 
     private MultiSourceStoryRepository multiSourceRepository;
+    private StoryRepository localStoryRepository;
     private StoryAdapter storyAdapter;
 
     private SharedPreferences preferences;
@@ -88,12 +93,18 @@ public class SearchFragment extends Fragment {
 
     private final List<Story> searchResults = new ArrayList<>();
     private final List<Story> filteredResults = new ArrayList<>();
+    private final List<StoryEntity> localSearchResults = new ArrayList<>();
+    private final List<String> currentWarnings = new ArrayList<>();
 
     private String currentQuery = "";
     private String lastSubmittedQuery = "";
     private String selectedCategory = "Tất cả";
 
     private int searchRequestId = 0;
+    private boolean openingStory = false;
+    private boolean localSearchFinished;
+    private boolean externalSearchFinished;
+    private String externalSearchError;
 
     public SearchFragment() {
     }
@@ -187,6 +198,7 @@ public class SearchFragment extends Fragment {
     private void initRepositories() {
 
         multiSourceRepository = new MultiSourceStoryRepository();
+        localStoryRepository = new StoryRepository(requireContext());
 
         preferences = requireContext().getSharedPreferences(
                 PREF_NAME,
@@ -210,7 +222,7 @@ public class SearchFragment extends Fragment {
 
                     @Override
                     public void onLocalStoryClick(StoryEntity story) {
-                        // Search hiện tại chỉ hiển thị kết quả từ API.
+                        openLocalStoryDetail(story);
                     }
                 }
         );
@@ -341,6 +353,10 @@ public class SearchFragment extends Fragment {
 
                 currentQuery = s.toString().trim();
 
+                // Invalidate an in-flight response as soon as the query changes,
+                // not only when the next debounced request starts.
+                searchRequestId++;
+
                 btnClearSearch.setVisibility(
                         currentQuery.isEmpty()
                                 ? View.GONE
@@ -355,8 +371,13 @@ public class SearchFragment extends Fragment {
 
                     searchResults.clear();
                     filteredResults.clear();
+                    localSearchResults.clear();
+                    currentWarnings.clear();
+                    localSearchFinished = false;
+                    externalSearchFinished = false;
+                    externalSearchError = null;
 
-                    storyAdapter.setApiStories(searchResults);
+                    storyAdapter.setMixedStories(localSearchResults, filteredResults);
 
                     showLoading(false);
                     hideWarning();
@@ -442,8 +463,8 @@ public class SearchFragment extends Fragment {
                         }
                     }
 
-                    if (!searchResults.isEmpty()) {
-                        filterSearchResults();
+                    if (!currentQuery.isEmpty()) {
+                        performSearch(currentQuery);
                     } else {
                         updateSuggestions(currentQuery);
                         updateResultTitle();
@@ -495,6 +516,14 @@ public class SearchFragment extends Fragment {
 
         final int currentRequestId = ++searchRequestId;
 
+        searchResults.clear();
+        filteredResults.clear();
+        localSearchResults.clear();
+        currentWarnings.clear();
+        localSearchFinished = false;
+        externalSearchFinished = false;
+        externalSearchError = null;
+
         saveSearchHistory(query);
 
         layoutSearchSuggestions.setVisibility(View.GONE);
@@ -503,6 +532,8 @@ public class SearchFragment extends Fragment {
         hideWarning();
 
         showMessage("Đang tìm kiếm truyện...", false);
+
+        searchLocalStories(query, currentRequestId);
 
         multiSourceRepository.searchStories(
                 query,
@@ -519,20 +550,15 @@ public class SearchFragment extends Fragment {
                             return;
                         }
 
-                        showLoading(false);
-
                         searchResults.clear();
 
                         if (stories != null) {
                             searchResults.addAll(stories);
                         }
 
-                        if (warnings != null && !warnings.isEmpty()) {
-                            showWarning(warnings);
-                        } else {
-                            hideWarning();
-                        }
-
+                        currentWarnings.clear();
+                        if (warnings != null) currentWarnings.addAll(warnings);
+                        externalSearchFinished = true;
                         filterSearchResults();
                     }
 
@@ -544,35 +570,68 @@ public class SearchFragment extends Fragment {
                             return;
                         }
 
-                        showLoading(false);
-
                         searchResults.clear();
-                        filteredResults.clear();
-
-                        storyAdapter.setApiStories(new ArrayList<>());
-
-                        hideWarning();
-                        updateResultTitle();
-
-                        if (isSourceError(message)) {
-
-                            showMessage(
-                                    "Không thể tải dữ liệu từ nguồn truyện. "
-                                            + "Vui lòng kiểm tra kết nối Internet.",
-                                    true
-                            );
-
-                        } else {
-
-                            showMessage(
-                                    "Không tìm thấy truyện phù hợp với từ khóa \""
-                                            + query + "\".",
-                                    false
-                            );
-                        }
+                        externalSearchError = message;
+                        externalSearchFinished = true;
+                        filterSearchResults();
                     }
                 }
         );
+    }
+
+    private void searchLocalStories(String query, int requestId) {
+        StoryRepository.RepositoryCallback<List<StoryEntity>> callback =
+                new StoryRepository.RepositoryCallback<List<StoryEntity>>() {
+                    @Override
+                    public void onSuccess(List<StoryEntity> stories) {
+                        if (!isAdded() || requestId != searchRequestId) return;
+                        localSearchResults.clear();
+                        if (stories != null) localSearchResults.addAll(stories);
+                        localSearchFinished = true;
+                        localStoryRepository.getAuthors(
+                                new StoryRepository.RepositoryCallback<List<AuthorEntity>>() {
+                                    @Override
+                                    public void onSuccess(List<AuthorEntity> authors) {
+                                        if (!isAdded() || requestId != searchRequestId) return;
+                                        HashMap<String, String> authorNames = new HashMap<>();
+                                        if (authors != null) {
+                                            for (AuthorEntity author : authors) {
+                                                if (author != null && author.getAuthorId() != null) {
+                                                    authorNames.put(author.getAuthorId(), author.getName());
+                                                }
+                                            }
+                                        }
+                                        storyAdapter.setLocalMetadata(authorNames, null);
+                                    }
+
+                                    @Override
+                                    public void onError(Exception error) {
+                                        // Author names are optional metadata; retain search results.
+                                    }
+                                }
+                        );
+                        renderSearchResults();
+                    }
+
+                    @Override
+                    public void onError(Exception error) {
+                        if (!isAdded() || requestId != searchRequestId) return;
+                        localSearchResults.clear();
+                        localSearchFinished = true;
+                        currentWarnings.add("Không thể tìm trong thư viện đã lưu.");
+                        renderSearchResults();
+                    }
+                };
+
+        if ("Tất cả".equals(selectedCategory)) {
+            localStoryRepository.searchPublishedStories(query, callback);
+        } else {
+            localStoryRepository.searchPublishedStoriesByCategory(
+                    query,
+                    selectedCategory,
+                    callback
+            );
+        }
     }
 
     private void filterSearchResults() {
@@ -615,26 +674,44 @@ public class SearchFragment extends Fragment {
             }
         }
 
-        storyAdapter.setApiStories(
-                new ArrayList<>(filteredResults)
-        );
+        Set<String> localTitles = new LinkedHashSet<>();
+        for (StoryEntity localStory : localSearchResults) {
+            if (localStory != null && localStory.getTitle() != null) {
+                localTitles.add(normalizeText(localStory.getTitle()));
+            }
+        }
+        filteredResults.removeIf(story -> story != null
+                && story.getTitle() != null
+                && localTitles.contains(normalizeText(story.getTitle())));
 
+        renderSearchResults();
+    }
+
+    private void renderSearchResults() {
+        if (storyAdapter == null || getView() == null) return;
+
+        boolean pending = !localSearchFinished || !externalSearchFinished;
+        int resultCount = localSearchResults.size() + filteredResults.size();
+        storyAdapter.setMixedStories(localSearchResults, filteredResults);
         updateResultTitle();
+        showWarning(currentWarnings);
+        progressSearch.setVisibility(pending ? View.VISIBLE : View.GONE);
 
-        if (filteredResults.isEmpty()) {
-
-            showMessage(
-                    searchResults.isEmpty()
-                            ? "Không tìm thấy truyện phù hợp."
-                            : "Không có truyện thuộc thể loại này.",
-                    false
-            );
-
-        } else {
-
+        if (resultCount > 0) {
             tvSearchMessage.setVisibility(View.GONE);
             btnRetrySearch.setVisibility(View.GONE);
             rvSearchResults.setVisibility(View.VISIBLE);
+            return;
+        }
+
+        rvSearchResults.setVisibility(View.GONE);
+        if (pending) {
+            showMessage("Đang tìm trong thư viện và các nguồn sách...", false);
+            progressSearch.setVisibility(View.VISIBLE);
+        } else if (externalSearchError != null && isSourceError(externalSearchError)) {
+            showMessage("Không thể tải kết quả trực tuyến. Kiểm tra kết nối và thử lại.", true);
+        } else {
+            showMessage("Không tìm thấy truyện phù hợp với bộ lọc hiện tại.", false);
         }
     }
 
@@ -756,7 +833,8 @@ public class SearchFragment extends Fragment {
                         "Chưa có gợi ý phù hợp. Nhấn tìm kiếm để tra cứu."
                 );
 
-                emptySuggestion.setTextColor(0xFF8A849F);
+                emptySuggestion.setTextColor(ContextCompat.getColor(
+                        requireContext(), R.color.text_secondary));
                 emptySuggestion.setTextSize(13);
                 emptySuggestion.setPadding(4, 12, 4, 12);
 
@@ -789,7 +867,8 @@ public class SearchFragment extends Fragment {
 
         item.setText(suggestion);
         item.setTextSize(14);
-        item.setTextColor(0xFF34304D);
+        item.setTextColor(ContextCompat.getColor(
+                requireContext(), R.color.text_primary));
         item.setGravity(Gravity.CENTER_VERTICAL);
         item.setPadding(
                 8,
@@ -965,7 +1044,7 @@ public class SearchFragment extends Fragment {
                     String.format(
                             Locale.ROOT,
                             "Kết quả tìm kiếm (%d)",
-                            filteredResults.size()
+                            localSearchResults.size() + filteredResults.size()
                     )
             );
         }
@@ -973,24 +1052,77 @@ public class SearchFragment extends Fragment {
 
     private void openStoryDetail(Story story) {
 
-        if (story == null || !isAdded() || getView() == null) {
+        if (story == null || !isAdded() || getView() == null || openingStory) {
             return;
         }
 
-        Bundle bundle = new Bundle();
+        if (story.getStoryId() == null || story.getStoryId().trim().isEmpty()
+                || story.getTitle() == null || story.getTitle().trim().isEmpty()) {
+            showMessage("Thông tin truyện không hợp lệ.", true);
+            return;
+        }
 
-        bundle.putString("storyId", story.getStoryId());
-        bundle.putString("title", story.getTitle());
-        bundle.putString("author", story.getAuthor());
-        bundle.putString("description", story.getDescription());
-        bundle.putString("coverUrl", story.getCoverUrl());
-        bundle.putString("language", story.getLanguage());
-        bundle.putString("source", story.getSource());
-        bundle.putString("sourceUrl", story.getSourceUrl());
+        openingStory = true;
+        showLoading(true);
+        showMessage("Đang lưu thông tin truyện và mở chi tiết...", false);
 
+        StoryRepository storyRepository = new StoryRepository(requireContext());
+        storyRepository.saveImportedStory(
+                story,
+                new StoryRepository.RepositoryCallback<com.example.storyverse.data.local.entity.StoryEntity>() {
+                    @Override
+                    public void onSuccess(com.example.storyverse.data.local.entity.StoryEntity savedStory) {
+                        if (!isAdded() || getView() == null) {
+                            openingStory = false;
+                            return;
+                        }
+
+                        openingStory = false;
+                        showLoading(false);
+
+                        if (savedStory == null || savedStory.getStoryId() == null) {
+                            showMessage("Không thể lưu thông tin truyện để mở chi tiết.", true);
+                            return;
+                        }
+
+                        Bundle bundle = new Bundle();
+                        bundle.putString("storyId", savedStory.getStoryId());
+
+                        Navigation.findNavController(requireView()).navigate(
+                                R.id.action_searchFragment_to_storyDetailFragment,
+                                bundle
+                        );
+                    }
+
+                    @Override
+                    public void onError(Exception error) {
+                        if (!isAdded() || getView() == null) {
+                            openingStory = false;
+                            return;
+                        }
+
+                        openingStory = false;
+                        showLoading(false);
+                        showMessage(
+                                "Không thể lưu truyện vào bộ nhớ cục bộ. Vui lòng thử lại.",
+                                true
+                        );
+                    }
+                }
+        );
+    }
+
+    private void openLocalStoryDetail(StoryEntity story) {
+        if (story == null || story.getStoryId() == null
+                || story.getStoryId().trim().isEmpty()
+                || !isAdded() || getView() == null) {
+            return;
+        }
+        Bundle arguments = new Bundle();
+        arguments.putString("storyId", story.getStoryId());
         Navigation.findNavController(requireView()).navigate(
                 R.id.action_searchFragment_to_storyDetailFragment,
-                bundle
+                arguments
         );
     }
 

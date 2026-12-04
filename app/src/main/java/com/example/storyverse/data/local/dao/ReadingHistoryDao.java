@@ -30,4 +30,7 @@ public interface ReadingHistoryDao {
 
     @Query("DELETE FROM reading_history WHERE userId = :userId")
     void deleteAllHistoryByUserId(String userId);
+
+    @Query("UPDATE reading_history SET userId = :newUserId WHERE userId = :oldUserId")
+    void migrateGuestHistory(String oldUserId, String newUserId);
 }
