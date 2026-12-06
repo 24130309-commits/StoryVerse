@@ -21,7 +21,7 @@ public class SearchHistoryDatabaseHelper extends SQLiteOpenHelper {
     public static final String COLUMN_SEARCHED_AT = "searchedAt";
 
     private static final String CREATE_TABLE_SEARCH_HISTORY =
-            "CREATE TABLE " + TABLE_SEARCH_HISTORY + " (" +
+            "CREATE TABLE IF NOT EXISTS " + TABLE_SEARCH_HISTORY + " (" +
                     COLUMN_ID + " INTEGER PRIMARY KEY AUTOINCREMENT, " +
                     COLUMN_KEYWORD + " TEXT NOT NULL, " +
                     COLUMN_SEARCHED_AT + " INTEGER NOT NULL" +
@@ -42,11 +42,10 @@ public class SearchHistoryDatabaseHelper extends SQLiteOpenHelper {
             int oldVersion,
             int newVersion
     ) {
-        db.execSQL(
-                "DROP TABLE IF EXISTS " + TABLE_SEARCH_HISTORY
-        );
-
-        onCreate(db);
+        // Never discard a reader's history during an app upgrade. Add explicit
+        // ALTER TABLE migrations here when the schema changes in a future version.
+        // This also repairs an absent table without disturbing an existing one.
+        db.execSQL(CREATE_TABLE_SEARCH_HISTORY);
     }
 
     // =========================

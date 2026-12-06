@@ -5,7 +5,6 @@ import androidx.room.Delete;
 import androidx.room.Insert;
 import androidx.room.OnConflictStrategy;
 import androidx.room.Query;
-import androidx.room.Update;
 
 import com.example.storyverse.data.local.entity.AuthorEntity;
 
@@ -13,10 +12,6 @@ import java.util.List;
 
 @Dao
 public interface AuthorDao {
-
-    // =========================================
-    // INSERT - THÊM TÁC GIẢ
-    // =========================================
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     void insertAuthor(AuthorEntity author);
@@ -27,27 +22,13 @@ public interface AuthorDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     void insertAuthorIfNotExists(AuthorEntity author);
 
-    // =========================================
-    // UPDATE - CẬP NHẬT TÁC GIẢ
-    // =========================================
+    @Query("SELECT * FROM authors WHERE authorId = :authorId LIMIT 1")
+    AuthorEntity getAuthorById(String authorId);
 
-    @Update
-    void updateAuthor(AuthorEntity author);
+    @Query("SELECT * FROM authors ORDER BY name COLLATE NOCASE ASC")
+    List<AuthorEntity> getAllAuthors();
 
-    // Chỉ cập nhật trường có dữ liệu hợp lệ
-    @Query(
-            "UPDATE authors SET " +
-                    "name = CASE " +
-                    "WHEN :name IS NOT NULL AND TRIM(:name) != '' " +
-                    "THEN :name ELSE name END, " +
-                    "avatarUrl = CASE " +
-                    "WHEN :avatarUrl IS NOT NULL AND TRIM(:avatarUrl) != '' " +
-                    "THEN :avatarUrl ELSE avatarUrl END, " +
-                    "bio = CASE " +
-                    "WHEN :bio IS NOT NULL AND TRIM(:bio) != '' " +
-                    "THEN :bio ELSE bio END " +
-                    "WHERE authorId = :authorId"
-    )
+    @Query("UPDATE authors SET name = CASE WHEN :name IS NOT NULL AND :name != '' THEN :name ELSE name END, avatarUrl = CASE WHEN :avatarUrl IS NOT NULL AND :avatarUrl != '' THEN :avatarUrl ELSE avatarUrl END, bio = CASE WHEN :bio IS NOT NULL AND :bio != '' THEN :bio ELSE bio END WHERE authorId = :authorId")
     void updateAuthorIfNotEmpty(
             String authorId,
             String name,
@@ -55,53 +36,12 @@ public interface AuthorDao {
             String bio
     );
 
-    // =========================================
-    // DELETE - XÓA TÁC GIẢ
-    // =========================================
-
     @Delete
     void deleteAuthor(AuthorEntity author);
 
-    @Query(
-            "DELETE FROM authors " +
-                    "WHERE authorId = :authorId"
-    )
+    @Query("DELETE FROM authors WHERE authorId = :authorId")
     void deleteAuthorById(String authorId);
 
     @Query("DELETE FROM authors")
     void deleteAllAuthors();
-
-    // =========================================
-    // SELECT - LẤY TÁC GIẢ
-    // =========================================
-
-    @Query(
-            "SELECT * FROM authors " +
-                    "WHERE authorId = :authorId LIMIT 1"
-    )
-    AuthorEntity getAuthorById(String authorId);
-
-    @Query(
-            "SELECT * FROM authors " +
-                    "ORDER BY name COLLATE NOCASE ASC"
-    )
-    List<AuthorEntity> getAllAuthors();
-
-    // =========================================
-    // SEARCH - TÌM KIẾM TÁC GIẢ
-    // =========================================
-
-    @Query(
-            "SELECT * FROM authors " +
-                    "WHERE name LIKE '%' || :keyword || '%' " +
-                    "ORDER BY name ASC"
-    )
-    List<AuthorEntity> searchAuthors(String keyword);
-
-    // =========================================
-    // COUNT - ĐẾM TÁC GIẢ
-    // =========================================
-
-    @Query("SELECT COUNT(*) FROM authors")
-    int getAuthorCount();
 }

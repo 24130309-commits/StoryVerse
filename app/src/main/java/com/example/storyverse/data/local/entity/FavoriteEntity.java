@@ -26,11 +26,9 @@ public class FavoriteEntity {
     private String storyId;
     private long createdAt;
 
-    // Constructor dành cho Room
     public FavoriteEntity() {
     }
 
-    // Constructor sử dụng trong Java
     @Ignore
     public FavoriteEntity(
             @NonNull String favoriteId,

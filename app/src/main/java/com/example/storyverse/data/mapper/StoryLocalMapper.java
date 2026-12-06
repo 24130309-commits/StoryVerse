@@ -1,3 +1,4 @@
+
 package com.example.storyverse.data.mapper;
 
 import com.example.storyverse.data.local.entity.AuthorEntity;
@@ -172,14 +173,15 @@ public class StoryLocalMapper {
 
         long currentTime = System.currentTimeMillis();
 
-        boolean isGutendexFullText =
-                "Project Gutenberg (Gutendex)"
+        boolean isGutendaxFullText =
+                "Project Gutenberg (Gutendax)"
                         .equals(story.getSource());
 
-        long chapterCount = isGutendexFullText ? 1 : 0;
+        // Chỉ tăng số chương sau khi ChapterEntity thực tế được lưu.
+        long chapterCount = 0;
 
         long previewChapterCount =
-                isGutendexFullText ? 1 : 3;
+                isGutendaxFullText ? 1 : 3;
 
         return new StoryEntity(
                 story.getStoryId(),

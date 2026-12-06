@@ -1,3 +1,4 @@
+
 package com.example.storyverse.data.local.dao;
 
 import androidx.room.Dao;
@@ -13,24 +14,9 @@ import java.util.List;
 @Dao
 public interface StoryDao {
 
-    // =========================================
-    // CẬP NHẬT TRẠNG THÁI TỪ FIRESTORE
-    // =========================================
-
-    @Query(
-            "UPDATE stories " +
-                    "SET status = :status, updatedAt = :updatedAt " +
-                    "WHERE storyId = :storyId"
-    )
-    void updateStoryStatusFromFirestore(
-            String storyId,
-            String status,
-            long updatedAt
-    );
-
-    // =========================================
-    // INSERT - THÊM TRUYỆN
-    // =========================================
+    // =====================================================
+    // CRUD
+    // =====================================================
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     void insertStory(StoryEntity story);
@@ -38,13 +24,50 @@ public interface StoryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     void insertStories(List<StoryEntity> stories);
 
+    @Query("SELECT * FROM stories " +
+            "ORDER BY createdAt DESC")
+    List<StoryEntity> getAllStories();
+
+    @Query("SELECT * FROM stories WHERE storyId = :storyId LIMIT 1")
+    StoryEntity getStoryById(String storyId);
+
+    @Query("SELECT * FROM stories WHERE storyId IN (:storyIds)")
+    List<StoryEntity> getStoriesByIds(List<String> storyIds);
+
+    @Query(
+            "SELECT * FROM stories " +
+                    "WHERE title LIKE '%' || :keyword || '%' " +
+                    "ORDER BY title COLLATE NOCASE ASC"
+    )
+    List<StoryEntity> searchStories(String keyword);
+
+    @Query(
+            "SELECT * FROM stories " +
+                    "WHERE status = :status " +
+                    "ORDER BY updatedAt DESC"
+    )
+    List<StoryEntity> getStoriesByStatus(String status);
+
+    @Delete
+    void deleteStory(StoryEntity story);
+
+    @Query("DELETE FROM stories")
+    void deleteAllStories();
+
+    // =====================================================
+    // KIỂM TRA VÀ THÊM TRUYỆN
+    // =====================================================
+
+    @Query("SELECT COUNT(*) FROM stories")
+    int getCachedStoryCount();
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     void insertStoryIfNotExists(StoryEntity story);
 
-    // =========================================
-    // CẬP NHẬT METADATA TỪ API
-    // Không ghi đè dữ liệu bằng chuỗi rỗng
-    // =========================================
+    // =====================================================
+    // CẬP NHẬT METADATA TỪ API / FIRESTORE
+    // Không thay đổi status và các số liệu thống kê.
+    // =====================================================
 
     @Query(
             "UPDATE stories SET " +
@@ -56,7 +79,7 @@ public interface StoryDao {
                     "source = CASE WHEN :source IS NOT NULL AND TRIM(:source) != '' THEN :source ELSE source END, " +
                     "sourceUrl = CASE WHEN :sourceUrl IS NOT NULL AND TRIM(:sourceUrl) != '' THEN :sourceUrl ELSE sourceUrl END, " +
                     "license = CASE WHEN :license IS NOT NULL AND TRIM(:license) != '' THEN :license ELSE license END, " +
-                    "updatedAt = :updatedAt " +
+                    "updatedAt = CASE WHEN :updatedAt > 0 THEN :updatedAt ELSE updatedAt END " +
                     "WHERE storyId = :storyId"
     )
     void updateImportedStory(
@@ -72,80 +95,25 @@ public interface StoryDao {
             long updatedAt
     );
 
-    // =========================================
-    // SELECT - TẤT CẢ TRUYỆN
-    // =========================================
-
-    @Query("SELECT * FROM stories ORDER BY createdAt DESC")
-    List<StoryEntity> getAllStories();
-
-    // =========================================
-    // SELECT - TRUYỆN THEO ID
-    // =========================================
+    // =====================================================
+    // CẬP NHẬT TRẠNG THÁI TỪ FIRESTORE
+    // =====================================================
 
     @Query(
-            "SELECT * FROM stories " +
-                    "WHERE storyId = :storyId LIMIT 1"
+            "UPDATE stories SET " +
+                    "status = :status, " +
+                    "updatedAt = CASE WHEN :updatedAt > 0 THEN :updatedAt ELSE updatedAt END " +
+                    "WHERE storyId = :storyId"
     )
-    StoryEntity getStoryById(String storyId);
-
-    @Query(
-            "SELECT * FROM stories " +
-                    "WHERE storyId = :storyId " +
-                    "AND status = 'published' LIMIT 1"
-    )
-    StoryEntity getPublishedStoryById(String storyId);
-
-    // =========================================
-    // SEARCH - TÌM KIẾM TRUYỆN
-    // =========================================
-
-    @Query(
-            "SELECT * FROM stories " +
-                    "WHERE title LIKE '%' || :keyword || '%' " +
-                    "ORDER BY title ASC"
-    )
-    List<StoryEntity> searchStories(String keyword);
-
-    @Query(
-            "SELECT * FROM stories " +
-                    "WHERE status = 'published' " +
-                    "AND (" +
-                    "title LIKE '%' || :keyword || '%' " +
-                    "OR description LIKE '%' || :keyword || '%') " +
-                    "ORDER BY title ASC"
-    )
-    List<StoryEntity> searchPublishedStories(String keyword);
-
-    @Query(
-            "SELECT * FROM stories " +
-                    "WHERE status = 'published' " +
-                    "AND (" +
-                    "title LIKE '%' || :keyword || '%' " +
-                    "OR description LIKE '%' || :keyword || '%') " +
-                    "ORDER BY title COLLATE NOCASE ASC " +
-                    "LIMIT :limit OFFSET :offset"
-    )
-    List<StoryEntity> searchPublishedStoriesPaged(
-            String keyword,
-            int limit,
-            int offset
+    void updateStoryStatusFromFirestore(
+            String storyId,
+            String status,
+            long updatedAt
     );
 
-    // =========================================
-    // SELECT - THEO TRẠNG THÁI
-    // =========================================
-
-    @Query(
-            "SELECT * FROM stories " +
-                    "WHERE status = :status " +
-                    "ORDER BY updatedAt DESC"
-    )
-    List<StoryEntity> getStoriesByStatus(String status);
-
-    // =========================================
-    // SELECT - TRUYỆN CÔNG KHAI
-    // =========================================
+    // =====================================================
+    // HOME - TRUYỆN ĐÃ XUẤT BẢN
+    // =====================================================
 
     @Query(
             "SELECT * FROM stories " +
@@ -165,9 +133,9 @@ public interface StoryDao {
             int offset
     );
 
-    // =========================================
-    // SELECT - THEO THỂ LOẠI
-    // =========================================
+    // =====================================================
+    // LỌC TRUYỆN THEO THỂ LOẠI
+    // =====================================================
 
     @Query(
             "SELECT s.* FROM stories AS s " +
@@ -175,7 +143,7 @@ public interface StoryDao {
                     "ON s.storyId = sc.storyId " +
                     "WHERE s.status = 'published' " +
                     "AND sc.categoryId = :categoryId " +
-                    "ORDER BY s.updatedAt DESC " +
+                    "ORDER BY s.createdAt DESC " +
                     "LIMIT :limit OFFSET :offset"
     )
     List<StoryEntity> getPublishedStoriesByCategory(
@@ -184,9 +152,9 @@ public interface StoryDao {
             int offset
     );
 
-    // =========================================
-    // SELECT - THEO TÁC GIẢ
-    // =========================================
+    // =====================================================
+    // LỌC TRUYỆN THEO TÁC GIẢ
+    // =====================================================
 
     @Query(
             "SELECT * FROM stories " +
@@ -201,43 +169,79 @@ public interface StoryDao {
             int offset
     );
 
-    // =========================================
-    // SELECT - TRUYỆN MỚI CẬP NHẬT
-    // =========================================
+    // =====================================================
+    // SEARCH - TRUYỆN ĐÃ XUẤT BẢN
+    // =====================================================
+
+    @Query(
+            "SELECT s.* FROM stories AS s " +
+                    "WHERE s.status = 'published' " +
+                    "AND (" +
+                    "s.title LIKE '%' || :keyword || '%' " +
+                    "OR s.description LIKE '%' || :keyword || '%' " +
+                    "OR EXISTS (SELECT 1 FROM authors AS a " +
+                    "WHERE a.authorId = s.authorId " +
+                    "AND a.name LIKE '%' || :keyword || '%')" +
+                    ") " +
+                    "ORDER BY s.createdAt DESC"
+    )
+    List<StoryEntity> searchPublishedStories(String keyword);
+
+    @Query(
+            "SELECT DISTINCT s.* FROM stories AS s " +
+                    "LEFT JOIN authors AS a ON a.authorId = s.authorId " +
+                    "INNER JOIN story_categories AS sc ON sc.storyId = s.storyId " +
+                    "INNER JOIN categories AS c ON c.categoryId = sc.categoryId " +
+                    "WHERE s.status = 'published' " +
+                    "AND LOWER(c.name) = LOWER(:categoryName) " +
+                    "AND (s.title LIKE '%' || :keyword || '%' " +
+                    "OR s.description LIKE '%' || :keyword || '%' " +
+                    "OR a.name LIKE '%' || :keyword || '%') " +
+                    "ORDER BY s.createdAt DESC"
+    )
+    List<StoryEntity> searchPublishedStoriesByCategory(
+            String keyword,
+            String categoryName
+    );
 
     @Query(
             "SELECT * FROM stories " +
                     "WHERE status = 'published' " +
-                    "ORDER BY updatedAt DESC"
+                    "AND (" +
+                    "title LIKE '%' || :keyword || '%' " +
+                    "OR description LIKE '%' || :keyword || '%'" +
+                    ") " +
+                    "ORDER BY createdAt DESC " +
+                    "LIMIT :limit OFFSET :offset"
     )
-    List<StoryEntity> getRecentlyUpdatedPublishedStories();
+    List<StoryEntity> searchPublishedStoriesPaged(
+            String keyword,
+            int limit,
+            int offset
+    );
 
-    // =========================================
-    // COUNT - THỐNG KÊ
-    // =========================================
-
-    @Query("SELECT COUNT(*) FROM stories")
-    int getCachedStoryCount();
+    // =====================================================
+    // STORY DETAIL - CHỈ LẤY TRUYỆN ĐÃ XUẤT BẢN
+    // =====================================================
 
     @Query(
-            "SELECT COUNT(*) FROM stories " +
-                    "WHERE status = 'published'"
+            "SELECT * FROM stories " +
+                    "WHERE storyId = :storyId " +
+                    "AND status = 'published' " +
+                    "LIMIT 1"
     )
+    StoryEntity getPublishedStoryById(String storyId);
+
+    @Query("UPDATE stories SET chapterCount = :chapterCount WHERE storyId = :storyId")
+    void updateChapterCountFromChapters(String storyId, long chapterCount);
+
+    // =====================================================
+    // THỐNG KÊ
+    // =====================================================
+
+    @Query("SELECT COUNT(*) FROM stories WHERE status = 'published'")
     int getPublishedStoryCount();
 
-    @Query(
-            "SELECT COUNT(*) FROM stories " +
-                    "WHERE status = 'pending'"
-    )
+    @Query("SELECT COUNT(*) FROM stories WHERE status = 'pending'")
     int getPendingStoryCount();
-
-    // =========================================
-    // DELETE - XÓA TRUYỆN
-    // =========================================
-
-    @Delete
-    void deleteStory(StoryEntity story);
-
-    @Query("DELETE FROM stories")
-    void deleteAllStories();
 }

@@ -4,14 +4,13 @@ package com.example.storyverse.data.local.entity;
 import androidx.annotation.NonNull;
 import androidx.room.Entity;
 import androidx.room.Ignore;
-import androidx.room.Index;
 import androidx.room.PrimaryKey;
 
 @Entity(
         tableName = "notifications",
         indices = {
-                @Index(value = {"userId"}),
-                @Index(value = {"createdAt"})
+                @androidx.room.Index(value = {"userId"}),
+                @androidx.room.Index(value = {"createdAt"})
         }
 )
 public class NotificationEntity {
@@ -26,18 +25,15 @@ public class NotificationEntity {
     private String title;
     private String message;
 
-    // ID của đối tượng liên quan, ví dụ storyId hoặc commentId
     private String referenceId;
 
     private boolean isRead;
 
     private long createdAt;
 
-    // Constructor dành cho Room
     public NotificationEntity() {
     }
 
-    // Constructor sử dụng trong Java
     @Ignore
     public NotificationEntity(
             @NonNull String notificationId,

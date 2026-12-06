@@ -1,58 +1,60 @@
+
 package com.example.storyverse.data.remote.api;
 
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.TimeUnit;
-
-import okhttp3.OkHttpClient;
 import retrofit2.Retrofit;
 import retrofit2.converter.gson.GsonConverterFactory;
+import com.example.storyverse.BuildConfig;
 
 public class RetrofitClient {
 
-    private static final Map<String, Retrofit> retrofitMap =
-            new ConcurrentHashMap<>();
+    private static Retrofit retrofit;
 
     private RetrofitClient() {
-        // Prevent creating object
     }
 
-    public static Retrofit getInstance(String baseUrl) {
-
+    private static Retrofit buildRetrofit(String baseUrl) {
         if (baseUrl == null || baseUrl.trim().isEmpty()) {
-            throw new IllegalArgumentException(
-                    "Base URL không được để trống"
-            );
+            throw new IllegalArgumentException("Base URL không được để trống");
         }
 
-        if (!baseUrl.endsWith("/")) {
-            baseUrl += "/";
+        String normalizedUrl = baseUrl.trim();
+
+        if (!normalizedUrl.endsWith("/")) {
+            normalizedUrl += "/";
         }
 
-        final String url = baseUrl;
+        return new Retrofit.Builder()
+                .baseUrl(normalizedUrl)
+                .addConverterFactory(GsonConverterFactory.create())
+                .build();
+    }
 
-        return retrofitMap.computeIfAbsent(url, key -> {
+    public static synchronized Retrofit getInstance() {
+        if (retrofit == null) {
+            String baseUrl = BuildConfig.STORY_API_BASE_URL;
+            if (baseUrl == null || baseUrl.trim().isEmpty()) {
+                throw new IllegalStateException(
+                        "StoryVerse API chưa được cấu hình STORY_API_BASE_URL"
+                );
+            }
+            retrofit = buildRetrofit(baseUrl);
+        }
 
-            OkHttpClient client = new OkHttpClient.Builder()
-                    .connectTimeout(30, TimeUnit.SECONDS)
-                    .readTimeout(30, TimeUnit.SECONDS)
-                    .writeTimeout(30, TimeUnit.SECONDS)
-                    .build();
-
-            return new Retrofit.Builder()
-                    .baseUrl(key)
-                    .client(client)
-                    .addConverterFactory(
-                            GsonConverterFactory.create()
-                    )
-                    .build();
-        });
+        return retrofit;
     }
 
     public static <T> T createService(
             String baseUrl,
             Class<T> serviceClass
     ) {
-        return getInstance(baseUrl).create(serviceClass);
+        if (serviceClass == null) {
+            throw new IllegalArgumentException("Service class không được null");
+        }
+
+        return buildRetrofit(baseUrl).create(serviceClass);
+    }
+
+    public static StoryApiService getStoryApiService() {
+        return getInstance().create(StoryApiService.class);
     }
 }

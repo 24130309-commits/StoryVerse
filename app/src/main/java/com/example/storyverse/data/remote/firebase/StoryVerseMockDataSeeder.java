@@ -1,6 +1,7 @@
 
 package com.example.storyverse.data.remote.firebase;
 
+import com.example.storyverse.BuildConfig;
 import com.google.android.gms.tasks.Task;
 import com.google.android.gms.tasks.Tasks;
 import com.google.firebase.firestore.FirebaseFirestore;
@@ -84,6 +85,11 @@ public final class StoryVerseMockDataSeeder {
      * Nạp 360 truyện lên Firestore nếu bộ dữ liệu chưa được tạo.
      */
     public static void seed360(Callback callback) {
+
+        if (!BuildConfig.DEBUG) {
+            complete(callback, false, "Seeder chỉ được phép chạy ở bản debug.");
+            return;
+        }
 
         FirebaseFirestore db = FirebaseFirestore.getInstance();
 
