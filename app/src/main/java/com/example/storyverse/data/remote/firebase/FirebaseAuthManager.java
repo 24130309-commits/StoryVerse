@@ -1,10 +1,8 @@
-
 package com.example.storyverse.data.remote.firebase;
 
 import android.content.Context;
 import com.google.android.gms.tasks.OnCompleteListener;
 import com.google.firebase.FirebaseApp;
-import com.google.firebase.auth.AuthResult;
 import com.google.firebase.auth.AuthResult;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
@@ -37,7 +35,7 @@ public class FirebaseAuthManager {
         void onFailure(String error);
     }
 
-    // 1. Đăng ký tài khoản
+    // 1. Đăng ký tài khoản (Callback)
     public void register(
             String email,
             String password,
@@ -57,7 +55,6 @@ public class FirebaseAuthManager {
         ).addOnCompleteListener(task -> {
             if (task.isSuccessful()) {
                 FirebaseUser user = mAuth.getCurrentUser();
-
                 if (callback != null) {
                     callback.onSuccess(user);
                 }
@@ -73,7 +70,7 @@ public class FirebaseAuthManager {
         });
     }
 
-    // 2. Đăng nhập
+    // 2. Đăng nhập (Callback)
     public void login(
             String email,
             String password,
@@ -93,7 +90,6 @@ public class FirebaseAuthManager {
         ).addOnCompleteListener(task -> {
             if (task.isSuccessful()) {
                 FirebaseUser user = mAuth.getCurrentUser();
-
                 if (callback != null) {
                     callback.onSuccess(user);
                 }
@@ -117,7 +113,6 @@ public class FirebaseAuthManager {
     // 4. Lấy UID người dùng
     public String getCurrentUserId() {
         FirebaseUser user = mAuth.getCurrentUser();
-
         return user != null ? user.getUid() : null;
     }
 
@@ -126,13 +121,13 @@ public class FirebaseAuthManager {
         return mAuth.getCurrentUser() != null;
     }
 
-    // 6. Đăng xuất
+    // 6. Đăng nhập (OnCompleteListener)
     public void login(String email, String password, OnCompleteListener<AuthResult> listener) {
         mAuth.signInWithEmailAndPassword(email.trim(), password.trim())
                 .addOnCompleteListener(listener);
     }
 
-    // 7. Truy cập mAuth khi cần thiết
+    // 7. Đăng ký kèm cập nhật tên hiển thị (OnCompleteListener)
     public void register(String fullName, String email, String password, OnCompleteListener<AuthResult> listener) {
         mAuth.createUserWithEmailAndPassword(email.trim(), password.trim())
                 .addOnCompleteListener(task -> {
@@ -148,7 +143,14 @@ public class FirebaseAuthManager {
                 });
     }
 
+    // 8. Đăng xuất (hỗ trợ cả 2 tên gọi logout và signOut)
     public void logout() {
-        mAuth.signOut();
+        if (mAuth != null) {
+            mAuth.signOut();
+        }
+    }
+
+    public void signOut() {
+        logout();
     }
 }

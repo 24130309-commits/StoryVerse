@@ -55,7 +55,11 @@ public class LoginFragment extends Fragment {
     ) {
         super.onViewCreated(view, savedInstanceState);
 
-        authManager = new FirebaseAuthManager();
+        try {
+            authManager = new FirebaseAuthManager(requireContext());
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
 
         etEmail = view.findViewById(R.id.etEmail);
         etPassword = view.findViewById(R.id.etPassword);
@@ -86,7 +90,7 @@ public class LoginFragment extends Fragment {
                     .setPopUpTo(R.id.loginFragment, true)
                     .build();
             Navigation.findNavController(v).navigate(
-                    R.id.action_loginFragment_to_homeAsGuest,
+                    R.id.action_loginFragment_to_homeFragment2,
                     null,
                     options
             );
