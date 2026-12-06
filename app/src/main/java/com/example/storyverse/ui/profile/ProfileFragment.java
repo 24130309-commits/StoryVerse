@@ -48,6 +48,7 @@ public class ProfileFragment extends Fragment {
     private TextView tvEditProfile;
     private TextView tvFavorites;
     private TextView tvHistory;
+    private TextView tvNotifications;
     private TextView tvSettings;
     private TextView tvHelp;
     private TextView tvLogout;
@@ -98,6 +99,7 @@ public class ProfileFragment extends Fragment {
         tvEditProfile = view.findViewById(R.id.tv_edit_profile);
         tvFavorites = view.findViewById(R.id.tv_profile_favorites);
         tvHistory = view.findViewById(R.id.tv_profile_history);
+        tvNotifications = view.findViewById(R.id.tv_profile_notifications);
         tvSettings = view.findViewById(R.id.tv_profile_settings);
         tvHelp = view.findViewById(R.id.tv_profile_help);
         tvLogout = view.findViewById(R.id.tv_profile_logout);
@@ -205,6 +207,12 @@ public class ProfileFragment extends Fragment {
         tvFavorites.setOnClickListener(v -> openLibrary(v, 0));
 
         tvHistory.setOnClickListener(v -> openLibrary(v, 2));
+
+        tvNotifications.setOnClickListener(v ->
+                Navigation.findNavController(v).navigate(
+                        R.id.action_profileFragment_to_notificationFragment
+                )
+        );
 
         tvSettings.setOnClickListener(v ->
                 Navigation.findNavController(v).navigate(

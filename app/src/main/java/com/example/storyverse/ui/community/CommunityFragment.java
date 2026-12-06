@@ -24,9 +24,11 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.example.storyverse.R;
 import com.example.storyverse.adapter.CommentAdapter;
 import com.example.storyverse.data.local.entity.CommentEntity;
+import com.example.storyverse.data.local.entity.NotificationEntity;
 import com.example.storyverse.data.repository.CommentRepository;
 import com.example.storyverse.data.remote.firebase.CommentFirestoreDataSource;
 import com.example.storyverse.data.remote.firebase.FirestoreManager;
+import com.example.storyverse.data.remote.firebase.NotificationFirestoreDataSource;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.ListenerRegistration;
@@ -48,6 +50,7 @@ public class CommunityFragment extends Fragment {
     private MaterialButton btnSendComment;
     private ListenerRegistration commentsListener;
     private CommentFirestoreDataSource firestoreDataSource;
+    private NotificationFirestoreDataSource notificationDataSource;
     private String storyId;
 
     @Override
@@ -73,6 +76,7 @@ public class CommunityFragment extends Fragment {
 
         commentRepository = new CommentRepository(requireContext());
         firestoreDataSource = new CommentFirestoreDataSource();
+        notificationDataSource = new NotificationFirestoreDataSource();
         commentAdapter = new CommentAdapter();
         commentAdapter.setInteractionListener(new CommentAdapter.InteractionListener() {
             @Override public void onLike(CommentEntity comment, boolean liked) {
@@ -117,8 +121,10 @@ public class CommunityFragment extends Fragment {
         submitComment(null);
     }
 
-    private void submitComment(@Nullable String parentCommentId) {
+    private void submitComment(@Nullable CommentEntity parentComment) {
         if (etComment == null) return;
+
+        String parentCommentId = parentComment == null ? null : parentComment.getCommentId();
 
         String content = etComment.getText() == null
                 ? "" : etComment.getText().toString().trim();
@@ -168,6 +174,25 @@ public class CommunityFragment extends Fragment {
                 new FirestoreManager.FirestoreCallback<String>() {
                     @Override
                     public void onSuccess(String result) {
+                        if (parentComment != null
+                                && parentComment.getUserId() != null
+                                && !parentComment.getUserId().equals(currentUser.getUid())
+                                && notificationDataSource != null) {
+                            String preview = content.length() > 80
+                                    ? content.substring(0, 80) + "..."
+                                    : content;
+                            NotificationEntity replyNotification = new NotificationEntity(
+                                    UUID.randomUUID().toString(),
+                                    parentComment.getUserId(),
+                                    "COMMENT_REPLY",
+                                    "Có người trả lời bình luận của bạn",
+                                    comment.getUserName() + " đã trả lời: " + preview,
+                                    storyId.trim(),
+                                    false,
+                                    now
+                            );
+                            notificationDataSource.createNotification(replyNotification);
+                        }
                         if (!isAdded() || getView() == null || commentRepository == null) return;
                         commentRepository.insertCommentAsync(comment, () -> {
                             if (!isAdded()) return;
@@ -189,7 +214,9 @@ public class CommunityFragment extends Fragment {
                         requireActivity().runOnUiThread(() -> {
                             if (getView() == null) return;
                             btnSendComment.setEnabled(true);
-                            showError("Không gửi được bình luận. Kiểm tra kết nối và thử lại.");
+                            String detail = error != null && error.getMessage() != null
+                                    ? error.getMessage() : "Lỗi không xác định";
+                            showError("Không gửi được bình luận: " + detail);
                         });
                     }
                 });
@@ -221,7 +248,7 @@ public class CommunityFragment extends Fragment {
                     }
                     if (etComment == null) return;
                     etComment.setText(content);
-                    submitComment(parent.getCommentId());
+                    submitComment(parent);
                 }).show();
     }
 

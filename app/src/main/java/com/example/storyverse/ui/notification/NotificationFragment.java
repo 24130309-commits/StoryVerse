@@ -58,6 +58,7 @@ public class NotificationFragment extends Fragment {
         firestoreDataSource = new NotificationFirestoreDataSource();
 
         adapter.setOnNotificationClickListener(notification -> {
+            firestoreDataSource.markAsRead(notification.getNotificationId());
             executor.execute(() -> {
                 repository.markAsRead(notification.getNotificationId());
                 if (isAdded()) loadNotifications();
@@ -67,6 +68,7 @@ public class NotificationFragment extends Fragment {
         btnMarkAllRead.setOnClickListener(v -> {
             FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
             if (user != null) {
+                firestoreDataSource.markAllAsRead(user.getUid());
                 executor.execute(() -> {
                     repository.markAllAsRead(user.getUid());
                     if (isAdded()) loadNotifications();
@@ -97,6 +99,9 @@ public class NotificationFragment extends Fragment {
                     new NotificationFirestoreDataSource.Callback() {
                         @Override
                         public void onLoaded(List<NotificationEntity> notifications) {
+                            if (notifications != null && !notifications.isEmpty()) {
+                                executor.execute(() -> repository.insertNotifications(notifications));
+                            }
                             if (isAdded()) {
                                 requireActivity().runOnUiThread(() -> updateNotifications(notifications));
                             }

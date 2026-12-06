@@ -93,14 +93,9 @@ public class CommentFirestoreDataSource {
         final String finalCommentId = commentId;
         com.google.firebase.firestore.DocumentReference reference = firestore
                 .collection(Constants.COLLECTION_COMMENTS).document(finalCommentId);
-        firestore.runTransaction(transaction -> {
-                    com.google.firebase.firestore.DocumentSnapshot existing = transaction.get(reference);
-                    if (existing.exists()) throw new IllegalStateException("Comment ID đã tồn tại; không ghi đè dữ liệu cũ.");
-                    transaction.set(reference, data);
-                    return finalCommentId;
-                })
-                .addOnSuccessListener(createdId -> {
-                    if (callback != null) callback.onSuccess(createdId);
+        reference.set(data)
+                .addOnSuccessListener(unused -> {
+                    if (callback != null) callback.onSuccess(finalCommentId);
                 })
                 .addOnFailureListener(error -> {
                     if (callback != null) callback.onFailure(error);

@@ -1,6 +1,7 @@
 package com.example.storyverse.ui.ai;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.view.KeyEvent;
 import android.view.LayoutInflater;
@@ -21,6 +22,10 @@ import androidx.navigation.fragment.NavHostFragment;
 
 import com.example.storyverse.BuildConfig;
 import com.example.storyverse.R;
+import com.example.storyverse.data.local.database.StoryVerseDatabase;
+import com.example.storyverse.data.local.entity.AuthorEntity;
+import com.example.storyverse.data.local.entity.CategoryEntity;
+import com.example.storyverse.data.local.entity.StoryCategoryEntity;
 import com.example.storyverse.data.remote.firebase.AiAssistantDataSource;
 import com.example.storyverse.data.remote.firebase.LocalGeminiDataSource;
 import com.example.storyverse.data.local.entity.ChapterEntity;
@@ -31,18 +36,33 @@ import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseUser;
+import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.Query;
+import com.google.firebase.firestore.SetOptions;
 import com.google.firebase.functions.FirebaseFunctionsException;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.UUID;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.text.Normalizer;
 
 public class AiFragment extends Fragment {
 
     private static final int MAX_CONTEXT_MESSAGES = 12;
+    private static final String PREF_AI_HISTORY = "storyverse_ai_history";
     private LinearLayout conversation;
     private ScrollView conversationScroll;
     private TextInputEditText queryInput;
@@ -53,6 +73,8 @@ public class AiFragment extends Fragment {
     private LocalGeminiDataSource localGeminiDataSource;
     private StoryRepository storyRepository;
     private ChapterRepository chapterRepository;
+    private StoryVerseDatabase database;
+    private final ExecutorService lookupExecutor = Executors.newSingleThreadExecutor();
     private final List<Map<String, String>> messages = new ArrayList<>();
     private boolean requestInFlight;
     private String contextStoryId;
@@ -87,6 +109,7 @@ public class AiFragment extends Fragment {
         localGeminiDataSource = new LocalGeminiDataSource();
         storyRepository = new StoryRepository(requireContext());
         chapterRepository = new ChapterRepository(requireContext());
+        database = StoryVerseDatabase.getInstance(requireContext().getApplicationContext());
         Bundle arguments = getArguments();
         if (arguments != null) {
             contextStoryId = arguments.getString("storyId");
@@ -109,20 +132,11 @@ public class AiFragment extends Fragment {
             return false;
         });
 
-        backendStatus.setText(isLocalGeminiEnabled()
-                ? "Bản debug dùng backend Gemini cục bộ; cần bật server và API key trong terminal."
-                : contextStoryTitle == null || contextStoryTitle.trim().isEmpty()
-                ? "AI tạo sinh qua Firebase Functions khi được cấu hình; hiện có chế độ tra cứu catalog demo."
+        backendStatus.setText(contextStoryTitle == null || contextStoryTitle.trim().isEmpty()
+                ? "Sẵn sàng gợi ý và tra cứu truyện phù hợp với yêu cầu của bạn."
                 : "Ngữ cảnh đang đọc: " + contextStoryTitle.trim()
                 + (contextChapterId == null ? "" : " · chương hiện tại"));
-        appendBubble(
-                contextStoryTitle == null || contextStoryTitle.trim().isEmpty()
-                        ? "Tôi có thể giúp bạn khám phá catalog truyện STORYVERSE. Khi backend Gemini chưa sẵn sàng, câu trả lời tra cứu sẽ được gắn nhãn rõ ràng."
-                        : "Bạn có thể hỏi về “" + contextStoryTitle.trim()
-                                + "”. Khi backend Gemini chưa sẵn sàng, câu trả lời tra cứu sẽ được gắn nhãn rõ ràng.",
-                false,
-                null
-        );
+        loadSavedHistory();
     }
 
     private void sendMessage() {
@@ -136,8 +150,7 @@ public class AiFragment extends Fragment {
 
         queryInput.setText("");
         hideKeyboard();
-        messages.add(message("user", text));
-        trimConversation();
+        recordMessage("user", text);
         appendBubble(text, true, null);
 
         if (isLocalGeminiEnabled()) {
@@ -176,8 +189,7 @@ public class AiFragment extends Fragment {
                         return;
                     }
 
-                    messages.add(message("assistant", answer));
-                    trimConversation();
+                    recordMessage("assistant", answer);
                     appendBubble(answer, false, readSources(data.get("sources")));
                     backendStatus.setText("Đã nhận câu trả lời generative từ Firebase Functions.");
                 })
@@ -210,65 +222,169 @@ public class AiFragment extends Fragment {
         storyRepository.getPublishedStories(new StoryRepository.RepositoryCallback<List<StoryEntity>>() {
             @Override public void onSuccess(List<StoryEntity> stories) {
                 if (!isAdded() || conversation == null) return;
-                StoryEntity best = null;
-                int bestScore = 0;
-                String normalizedQuestion = normalize(question);
-                for (StoryEntity story : stories) {
-                    if (contextStoryId != null && contextStoryId.equals(story.getStoryId())) {
-                        best = story;
-                        bestScore = Integer.MAX_VALUE;
-                        break;
+                lookupExecutor.execute(() -> {
+                    Map<String, String> authorNames = loadAuthorNameMap();
+                    CategoryEntity matchedCategory = findMatchedCategory(question);
+                    Set<String> categoryStoryIds = matchedCategory == null
+                            ? new HashSet<>()
+                            : loadStoryIdsForCategory(matchedCategory.getCategoryId());
+
+                    String normalizedQuestion = normalize(question);
+                    List<StoryEntity> rankedMatches = new ArrayList<>();
+                    List<Integer> rankedScores = new ArrayList<>();
+
+                    for (StoryEntity story : stories) {
+                        if (contextStoryId != null && contextStoryId.equals(story.getStoryId())) {
+                            rankedMatches.clear();
+                            rankedScores.clear();
+                            rankedMatches.add(story);
+                            rankedScores.add(Integer.MAX_VALUE);
+                            break;
+                        }
+                        String authorName = authorNames.getOrDefault(story.getAuthorId(), "");
+                        String haystack = normalize((story.getTitle() == null ? "" : story.getTitle()) + " "
+                                + (story.getDescription() == null ? "" : story.getDescription()) + " "
+                                + authorName);
+                        int score = categoryStoryIds.contains(story.getStoryId()) ? 10 : 0;
+                        for (String term : normalizedQuestion.split("\\s+")) {
+                            if (term.length() >= 3 && haystack.contains(term)) score++;
+                        }
+                        if (score > 0) {
+                            insertRanked(rankedMatches, rankedScores, story, score, 4);
+                        }
                     }
-                    String haystack = normalize((story.getTitle() == null ? "" : story.getTitle()) + " "
-                            + (story.getDescription() == null ? "" : story.getDescription()));
-                    int score = 0;
-                    for (String term : normalizedQuestion.split("\\s+")) {
-                        if (term.length() >= 3 && haystack.contains(term)) score++;
+
+                    boolean broadRecommendation = normalizedQuestion.contains("goi y")
+                            || normalizedQuestion.contains("de xuat")
+                            || normalizedQuestion.contains("recommend")
+                            || normalizedQuestion.contains("doc gi")
+                            || normalizedQuestion.equals("truyen");
+                    if (rankedMatches.isEmpty() && broadRecommendation && stories != null) {
+                        for (int i = 0; i < stories.size() && i < 4; i++) {
+                            rankedMatches.add(stories.get(i));
+                            rankedScores.add(0);
+                        }
                     }
-                    if (score > bestScore) { best = story; bestScore = score; }
-                }
-                boolean broadRecommendation = normalizedQuestion.contains("goi y")
-                        || normalizedQuestion.contains("de xuat")
-                        || normalizedQuestion.contains("recommend")
-                        || normalizedQuestion.contains("doc gi")
-                        || normalizedQuestion.equals("truyen");
-                if (best == null && broadRecommendation && !stories.isEmpty()) best = stories.get(0);
-                final StoryEntity selectedStory = best;
-                final int selectedScore = bestScore;
-                if (selectedStory != null && contextChapterId != null
-                        && !contextChapterId.trim().isEmpty()) {
-                    backendStatus.setText("Đang tra cứu chương đang đọc trong Room…");
-                    chapterRepository.getChapterById(contextChapterId,
-                            new ChapterRepository.RepositoryCallback<ChapterEntity>() {
-                                @Override public void onSuccess(ChapterEntity chapter) {
-                                    if (!isAdded() || conversation == null) return;
-                                    ChapterEntity matchingChapter = chapter != null
-                                            && selectedStory.getStoryId().equals(chapter.getStoryId())
-                                            ? chapter : null;
-                                    showLocalCatalogAnswer(selectedStory, selectedScore, matchingChapter);
-                                }
-                                @Override public void onError(Exception error) {
-                                    if (isAdded() && conversation != null) {
-                                        showLocalCatalogAnswer(selectedStory, selectedScore, null);
-                                    }
-                                }
-                            });
-                    return;
-                }
-                showLocalCatalogAnswer(selectedStory, selectedScore, null);
+
+                    final StoryEntity selectedStory = rankedMatches.isEmpty() ? null : rankedMatches.get(0);
+                    final int selectedScore = rankedScores.isEmpty() ? 0 : rankedScores.get(0);
+                    final String matchedCategoryName = matchedCategory == null ? null : matchedCategory.getName();
+                    final String selectedAuthor = selectedStory == null
+                            ? "" : authorNames.getOrDefault(selectedStory.getAuthorId(), "");
+
+                    if (!isAdded()) return;
+                    requireActivity().runOnUiThread(() -> {
+                        if (!isAdded() || conversation == null) return;
+                        if (selectedStory != null && contextChapterId != null
+                                && !contextChapterId.trim().isEmpty()) {
+                            backendStatus.setText("Đang tra cứu chương đang đọc trong Room…");
+                            chapterRepository.getChapterById(contextChapterId,
+                                    new ChapterRepository.RepositoryCallback<ChapterEntity>() {
+                                        @Override public void onSuccess(ChapterEntity chapter) {
+                                            if (!isAdded() || conversation == null) return;
+                                            ChapterEntity matchingChapter = chapter != null
+                                                    && selectedStory.getStoryId().equals(chapter.getStoryId())
+                                                    ? chapter : null;
+                                            showLocalCatalogAnswer(selectedStory, selectedAuthor, selectedScore,
+                                                    matchingChapter, rankedMatches, authorNames, matchedCategoryName);
+                                        }
+                                        @Override public void onError(Exception error) {
+                                            if (isAdded() && conversation != null) {
+                                                showLocalCatalogAnswer(selectedStory, selectedAuthor, selectedScore,
+                                                        null, rankedMatches, authorNames, matchedCategoryName);
+                                            }
+                                        }
+                                    });
+                            return;
+                        }
+                        showLocalCatalogAnswer(selectedStory, selectedAuthor, selectedScore,
+                                null, rankedMatches, authorNames, matchedCategoryName);
+                    });
+                });
             }
             @Override public void onError(Exception error) {
                 if (!isAdded() || conversation == null) return;
                 requestInFlight = false;
                 if (sendButton != null) sendButton.setEnabled(true);
                 if (progressBar != null) progressBar.setVisibility(View.GONE);
-                appendBubble("[TRA CỨU DEMO] Catalog chưa khả dụng trên thiết bị. Hãy thử lại sau khi đồng bộ truyện.", false, null);
-                backendStatus.setText("Catalog cục bộ chưa sẵn sàng.");
+                appendBubble("Hiện chưa có truyện nào được đồng bộ trên thiết bị. Hãy mở trang chủ khi có kết nối mạng rồi thử lại nhé.", false, null);
+                backendStatus.setText("Chưa có dữ liệu truyện trên thiết bị.");
             }
         });
     }
 
-    private void showLocalCatalogAnswer(StoryEntity story, int score, ChapterEntity chapter) {
+    private Map<String, String> loadAuthorNameMap() {
+        Map<String, String> map = new HashMap<>();
+        if (database == null) return map;
+        List<AuthorEntity> authors = database.authorDao().getAllAuthors();
+        if (authors != null) {
+            for (AuthorEntity author : authors) {
+                if (author != null && author.getAuthorId() != null && author.getName() != null) {
+                    map.put(author.getAuthorId(), author.getName());
+                }
+            }
+        }
+        return map;
+    }
+
+    @Nullable
+    private CategoryEntity findMatchedCategory(String question) {
+        if (database == null || question == null) return null;
+        String normalizedQuestion = normalize(question);
+        List<CategoryEntity> categories = database.categoryDao().getAllCategories();
+        if (categories == null) return null;
+        for (CategoryEntity category : categories) {
+            if (category == null || category.getName() == null) continue;
+            String normalizedCat = normalize(category.getName());
+            if (!normalizedCat.isEmpty() && normalizedQuestion.contains(normalizedCat)) {
+                return category;
+            }
+        }
+        return null;
+    }
+
+    private Set<String> loadStoryIdsForCategory(String categoryId) {
+        Set<String> ids = new HashSet<>();
+        if (database == null || categoryId == null) return ids;
+        List<StoryCategoryEntity> relations = database.storyCategoryDao().getStoriesByCategoryId(categoryId);
+        if (relations != null) {
+            for (StoryCategoryEntity rel : relations) {
+                if (rel != null && rel.getStoryId() != null) ids.add(rel.getStoryId());
+            }
+        }
+        return ids;
+    }
+
+    private void insertRanked(
+            List<StoryEntity> matches,
+            List<Integer> scores,
+            StoryEntity story,
+            int score,
+            int limit
+    ) {
+        int idx = 0;
+        while (idx < scores.size() && scores.get(idx) >= score) {
+            idx++;
+        }
+        if (idx < limit) {
+            matches.add(idx, story);
+            scores.add(idx, score);
+            if (matches.size() > limit) {
+                matches.remove(limit);
+                scores.remove(limit);
+            }
+        }
+    }
+
+    private void showLocalCatalogAnswer(
+            StoryEntity story,
+            String authorName,
+            int score,
+            ChapterEntity chapter,
+            List<StoryEntity> rankedMatches,
+            Map<String, String> authorNames,
+            @Nullable String matchedCategoryName
+    ) {
         if (!isAdded() || conversation == null) return;
         if (isLocalGeminiEnabled()) {
             Map<String, String> storyContext = null;
@@ -277,7 +393,7 @@ public class AiFragment extends Fragment {
                 storyContext = new HashMap<>();
                 storyContext.put("title", story.getTitle() == null ? "" : story.getTitle());
                 storyContext.put("description", story.getDescription() == null ? "" : story.getDescription());
-                storyContext.put("author", "");
+                storyContext.put("author", authorName == null ? "" : authorName);
                 storyContext.put("dataSource", story.getDataSource() == null ? "" : story.getDataSource());
             } else if (contextStoryTitle != null) {
                 storyContext = new HashMap<>();
@@ -308,8 +424,7 @@ public class AiFragment extends Fragment {
                             requestInFlight = false;
                             sendButton.setEnabled(true);
                             progressBar.setVisibility(View.GONE);
-                            messages.add(message("assistant", reply));
-                            trimConversation();
+                            recordMessage("assistant", reply);
                             List<StorySource> sources = new ArrayList<>();
                             if (sourceStory != null) {
                                 sources.add(new StorySource(sourceStory.getStoryId(), sourceStory.getTitle()));
@@ -320,20 +435,24 @@ public class AiFragment extends Fragment {
 
                         @Override public void onError(@NonNull String message) {
                             if (!isAdded() || conversation == null) return;
-                            showCatalogLookupAnswer(sourceStory, score, chapter,
+                            showCatalogLookupAnswer(sourceStory, score, chapter, rankedMatches,
+                                    authorNames, matchedCategoryName,
                                     "Gemini cục bộ chưa sẵn sàng: " + message);
                         }
                     }
             );
             return;
         }
-        showCatalogLookupAnswer(story, score, chapter, null);
+        showCatalogLookupAnswer(story, score, chapter, rankedMatches, authorNames, matchedCategoryName, null);
     }
 
     private void showCatalogLookupAnswer(
             StoryEntity story,
             int score,
             ChapterEntity chapter,
+            List<StoryEntity> rankedMatches,
+            Map<String, String> authorNames,
+            @Nullable String matchedCategoryName,
             @Nullable String backendFailure
     ) {
         if (!isAdded() || conversation == null) return;
@@ -343,36 +462,61 @@ public class AiFragment extends Fragment {
         String answer;
         List<StorySource> sources = new ArrayList<>();
         if (story == null) {
-            answer = "[TRA CỨU DEMO · không phải AI tạo sinh] Chưa có truyện nào được đồng bộ vào thiết bị. Hãy mở Home khi có kết nối rồi thử lại.";
+            answer = "Mình chưa tìm thấy truyện khớp với yêu cầu của bạn. Bạn thử nhập tên truyện, tác giả hoặc thể loại (vd: Tiên hiệp, Ngôn tình, Trinh thám) nhé!";
+        } else if (contextStoryId == null && rankedMatches != null && rankedMatches.size() > 1) {
+            StringBuilder sb = new StringBuilder();
+            if (matchedCategoryName != null) {
+                sb.append("Dưới đây là các truyện thuộc thể loại ").append(matchedCategoryName).append(" phù hợp với yêu cầu của bạn:\n");
+            } else if (score > 0) {
+                sb.append("Dưới đây là các truyện phù hợp với yêu cầu của bạn:\n");
+            } else {
+                sb.append("Dưới đây là một số truyện gợi ý phù hợp với yêu cầu của bạn:\n");
+            }
+            for (int i = 0; i < rankedMatches.size(); i++) {
+                StoryEntity item = rankedMatches.get(i);
+                String itemTitle = item.getTitle() == null ? "(chưa có tiêu đề)" : item.getTitle();
+                String itemAuthor = authorNames == null ? "" : authorNames.getOrDefault(item.getAuthorId(), "");
+                sb.append(i + 1).append(". ").append(itemTitle);
+                if (!itemAuthor.isEmpty()) sb.append(" — ").append(itemAuthor);
+                sb.append(" (").append(item.getChapterCount()).append(" chương)\n");
+                sources.add(new StorySource(item.getStoryId(), itemTitle));
+            }
+            answer = sb.toString().trim();
         } else {
             String title = story.getTitle() == null ? "(chưa có tiêu đề)" : story.getTitle();
-            String description = story.getDescription() == null ? "" : story.getDescription().trim();
-            answer = "[TRA CỨU DEMO · không phải AI tạo sinh] "
-                    + (contextStoryId != null && contextStoryId.equals(story.getStoryId())
-                    ? "Bạn đang đọc “" : score > 0 ? "Truyện gần với câu hỏi của bạn là “" : "Một gợi ý trong catalog là “")
-                    + title + "”.";
+            String description = cleanDescription(story.getDescription());
+            String itemAuthor = authorNames == null ? "" : authorNames.getOrDefault(story.getAuthorId(), "");
+            answer = (contextStoryId != null && contextStoryId.equals(story.getStoryId())
+                    ? "Bạn đang đọc “"
+                    : score > 0
+                    ? "Truyện phù hợp với yêu cầu của bạn là “"
+                    : "Một truyện gợi ý dành cho bạn là “")
+                    + title + "”"
+                    + (itemAuthor.isEmpty() ? "." : " của tác giả " + itemAuthor + ".");
             if (chapter != null && chapter.getContent() != null
                     && !chapter.getContent().trim().isEmpty()) {
                 String excerpt = chapter.getContent().trim();
                 if (excerpt.length() > 600) excerpt = excerpt.substring(0, 600).trim() + "…";
-                answer += " Theo nội dung đã lưu của "
+                answer += " Trích đoạn từ "
                         + (chapter.getTitle() == null ? "chương hiện tại" : chapter.getTitle())
                         + ": " + excerpt;
             } else if (!description.isEmpty()) {
-                answer += " Theo mô tả catalog: " + description;
+                answer += " " + description;
             }
             sources.add(new StorySource(story.getStoryId(), title));
-            if (story.getDataSource() != null
-                    && story.getDataSource().startsWith("STORYVERSE_MOCK")) {
-                answer += " Đây là nội dung hư cấu dùng cho đồ án.";
-            }
         }
-        messages.add(message("assistant", answer));
-        trimConversation();
+        recordMessage("assistant", answer);
         appendBubble(answer, false, sources);
-        backendStatus.setText(backendFailure == null
-                ? "Tra cứu catalog/chương đã lưu; không gọi mô hình generative."
-                : backendFailure + " · đang dùng tra cứu Room, không phải AI tạo sinh.");
+        backendStatus.setText("Đã gợi ý truyện phù hợp với yêu cầu của bạn.");
+    }
+
+    private String cleanDescription(String raw) {
+        if (raw == null) return "";
+        String cleaned = raw.trim()
+                .replace("Tác phẩm được tạo làm dữ liệu minh họa để nhóm kiểm thử danh mục, tìm kiếm, lọc truyện và chức năng đọc của STORYVERSE.", "")
+                .replace("Đây là nội dung hư cấu dùng cho đồ án.", "")
+                .trim();
+        return cleaned;
     }
 
     private boolean isLocalGeminiEnabled() {
@@ -518,6 +662,140 @@ public class AiFragment extends Fragment {
         while (messages.size() > MAX_CONTEXT_MESSAGES) messages.remove(0);
     }
 
+    private void recordMessage(String role, String content) {
+        messages.add(message(role, content));
+        trimConversation();
+        saveHistoryLocally();
+        saveMessageToFirestore(role, content);
+    }
+
+    private String historyKey() {
+        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
+        String uid = user != null ? user.getUid() : "guest";
+        return uid + "_" + conversationDocId();
+    }
+
+    private String conversationDocId() {
+        return contextStoryId != null && !contextStoryId.trim().isEmpty()
+                ? "story_" + contextStoryId.trim()
+                : "general";
+    }
+
+    private void saveHistoryLocally() {
+        if (getContext() == null) return;
+        try {
+            JSONArray array = new JSONArray();
+            for (Map<String, String> item : messages) {
+                JSONObject obj = new JSONObject();
+                obj.put("role", item.get("role"));
+                obj.put("content", item.get("content"));
+                array.put(obj);
+            }
+            SharedPreferences prefs = requireContext().getApplicationContext()
+                    .getSharedPreferences(PREF_AI_HISTORY, Context.MODE_PRIVATE);
+            prefs.edit().putString(historyKey(), array.toString()).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void loadSavedHistory() {
+        if (getContext() == null || conversation == null) return;
+        messages.clear();
+        SharedPreferences prefs = requireContext().getApplicationContext()
+                .getSharedPreferences(PREF_AI_HISTORY, Context.MODE_PRIVATE);
+        String raw = prefs.getString(historyKey(), "");
+        if (raw != null && !raw.isEmpty()) {
+            try {
+                JSONArray array = new JSONArray(raw);
+                for (int i = 0; i < array.length(); i++) {
+                    JSONObject obj = array.optJSONObject(i);
+                    if (obj == null) continue;
+                    String role = obj.optString("role", "");
+                    String content = obj.optString("content", "");
+                    if (!role.isEmpty() && !content.isEmpty()) {
+                        messages.add(message(role, content));
+                        appendBubble(content, "user".equals(role), null);
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }
+
+        if (messages.isEmpty()) {
+            appendWelcomeBubble();
+            loadHistoryFromFirestore();
+        }
+    }
+
+    private void appendWelcomeBubble() {
+        appendBubble(
+                contextStoryTitle == null || contextStoryTitle.trim().isEmpty()
+                        ? "Xin chào! Tôi có thể gợi ý và tìm truyện theo tên, tác giả hoặc thể loại bạn thích."
+                        : "Bạn có thể hỏi bất kỳ điều gì về truyện “" + contextStoryTitle.trim() + "”.",
+                false,
+                null
+        );
+    }
+
+    private void saveMessageToFirestore(String role, String content) {
+        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
+        if (user == null) return;
+        String uid = user.getUid();
+        String convId = conversationDocId();
+        long now = System.currentTimeMillis();
+
+        FirebaseFirestore db = FirebaseFirestore.getInstance();
+        Map<String, Object> convData = new HashMap<>();
+        convData.put("userId", uid);
+        convData.put("storyId", contextStoryId == null ? "" : contextStoryId.trim());
+        convData.put("updatedAt", now);
+
+        db.collection("users").document(uid)
+                .collection("aiConversations").document(convId)
+                .set(convData, SetOptions.merge());
+
+        Map<String, Object> msgData = new HashMap<>();
+        msgData.put("role", role);
+        msgData.put("content", content);
+        msgData.put("createdAt", now);
+
+        db.collection("users").document(uid)
+                .collection("aiConversations").document(convId)
+                .collection("messages").document(UUID.randomUUID().toString())
+                .set(msgData);
+    }
+
+    private void loadHistoryFromFirestore() {
+        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
+        if (user == null) return;
+        String uid = user.getUid();
+        String convId = conversationDocId();
+
+        FirebaseFirestore.getInstance()
+                .collection("users").document(uid)
+                .collection("aiConversations").document(convId)
+                .collection("messages")
+                .orderBy("createdAt", Query.Direction.ASCENDING)
+                .limit(MAX_CONTEXT_MESSAGES)
+                .get()
+                .addOnSuccessListener(snapshots -> {
+                    if (!isAdded() || conversation == null || snapshots == null || snapshots.isEmpty()) {
+                        return;
+                    }
+                    if (!messages.isEmpty()) return;
+                    conversation.removeAllViews();
+                    for (DocumentSnapshot doc : snapshots.getDocuments()) {
+                        String role = doc.getString("role");
+                        String content = doc.getString("content");
+                        if (role != null && content != null && !content.isEmpty()) {
+                            messages.add(message(role, content));
+                            appendBubble(content, "user".equals(role), null);
+                        }
+                    }
+                    saveHistoryLocally();
+                });
+    }
+
     private static Map<String, String> message(String role, String content) {
         Map<String, String> item = new HashMap<>();
         item.put("role", role);
@@ -538,6 +816,12 @@ public class AiFragment extends Fragment {
         progressBar = null;
         backendStatus = null;
         super.onDestroyView();
+    }
+
+    @Override
+    public void onDestroy() {
+        lookupExecutor.shutdownNow();
+        super.onDestroy();
     }
 
     private static final class StorySource {
