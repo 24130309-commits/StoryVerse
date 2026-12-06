@@ -5,11 +5,13 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.ImageButton;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
+import androidx.navigation.fragment.NavHostFragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -49,6 +51,10 @@ public class NotificationFragment extends Fragment {
         rvNotifications = view.findViewById(R.id.rvNotifications);
         tvEmptyNotifications = view.findViewById(R.id.tvEmptyNotifications);
         Button btnMarkAllRead = view.findViewById(R.id.btnMarkAllRead);
+        ImageButton btnBack = view.findViewById(R.id.btnNotificationBack);
+        if (btnBack != null) {
+            btnBack.setOnClickListener(v -> NavHostFragment.findNavController(this).navigateUp());
+        }
 
         repository = new NotificationRepository(requireContext());
         adapter = new NotificationAdapter();
@@ -63,6 +69,25 @@ public class NotificationFragment extends Fragment {
                 repository.markAsRead(notification.getNotificationId());
                 if (isAdded()) loadNotifications();
             });
+
+            if ("COMMENT_REPLY".equals(notification.getType())
+                    && notification.getReferenceId() != null
+                    && !notification.getReferenceId().trim().isEmpty()) {
+                String rawRef = notification.getReferenceId().trim();
+                String storyId = rawRef;
+                String targetCommentId = null;
+                int sep = rawRef.indexOf('|');
+                if (sep > 0) {
+                    storyId = rawRef.substring(0, sep);
+                    targetCommentId = rawRef.substring(sep + 1);
+                }
+                Bundle args = new Bundle();
+                args.putString("storyId", storyId);
+                if (targetCommentId != null && !targetCommentId.isEmpty()) {
+                    args.putString("targetCommentId", targetCommentId);
+                }
+                NavHostFragment.findNavController(this).navigate(R.id.communityFragment, args);
+            }
         });
 
         btnMarkAllRead.setOnClickListener(v -> {

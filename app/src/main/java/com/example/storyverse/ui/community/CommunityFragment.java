@@ -52,6 +52,7 @@ public class CommunityFragment extends Fragment {
     private CommentFirestoreDataSource firestoreDataSource;
     private NotificationFirestoreDataSource notificationDataSource;
     private String storyId;
+    private String targetCommentId;
 
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, ViewGroup container,
@@ -73,6 +74,7 @@ public class CommunityFragment extends Fragment {
 
         Bundle arguments = getArguments();
         storyId = arguments == null ? null : arguments.getString("storyId");
+        targetCommentId = arguments == null ? null : arguments.getString("targetCommentId");
 
         commentRepository = new CommentRepository(requireContext());
         firestoreDataSource = new CommentFirestoreDataSource();
@@ -187,7 +189,7 @@ public class CommunityFragment extends Fragment {
                                     "COMMENT_REPLY",
                                     "Có người trả lời bình luận của bạn",
                                     comment.getUserName() + " đã trả lời: " + preview,
-                                    storyId.trim(),
+                                    storyId.trim() + "|" + parentComment.getCommentId(),
                                     false,
                                     now
                             );
@@ -331,6 +333,26 @@ public class CommunityFragment extends Fragment {
         boolean empty = comments == null || comments.isEmpty();
         rvComments.setVisibility(empty ? View.GONE : View.VISIBLE);
         tvEmptyComments.setVisibility(empty ? View.VISIBLE : View.GONE);
+
+        if (!empty && targetCommentId != null && !targetCommentId.trim().isEmpty()) {
+            String target = targetCommentId.trim();
+            for (int i = 0; i < comments.size(); i++) {
+                CommentEntity item = comments.get(i);
+                if (item != null && target.equals(item.getCommentId())) {
+                    final int scrollIndex = i;
+                    targetCommentId = null;
+                    rvComments.post(() -> {
+                        if (rvComments != null) {
+                            rvComments.scrollToPosition(scrollIndex);
+                        }
+                        if (isAdded()) {
+                            loadReplies(item);
+                        }
+                    });
+                    break;
+                }
+            }
+        }
     }
 
     private void showError(String message) {
