@@ -51,12 +51,12 @@ public class FirebaseAuthManager {
             return;
         }
 
-        firebaseAuth.createUserWithEmailAndPassword(
+        mAuth.createUserWithEmailAndPassword(
                 email.trim(),
                 password
         ).addOnCompleteListener(task -> {
             if (task.isSuccessful()) {
-                FirebaseUser user = firebaseAuth.getCurrentUser();
+                FirebaseUser user = mAuth.getCurrentUser();
 
                 if (callback != null) {
                     callback.onSuccess(user);
@@ -87,12 +87,12 @@ public class FirebaseAuthManager {
             return;
         }
 
-        firebaseAuth.signInWithEmailAndPassword(
+        mAuth.signInWithEmailAndPassword(
                 email.trim(),
                 password
         ).addOnCompleteListener(task -> {
             if (task.isSuccessful()) {
-                FirebaseUser user = firebaseAuth.getCurrentUser();
+                FirebaseUser user = mAuth.getCurrentUser();
 
                 if (callback != null) {
                     callback.onSuccess(user);
@@ -116,7 +116,7 @@ public class FirebaseAuthManager {
 
     // 4. Lấy UID người dùng
     public String getCurrentUserId() {
-        FirebaseUser user = firebaseAuth.getCurrentUser();
+        FirebaseUser user = mAuth.getCurrentUser();
 
         return user != null ? user.getUid() : null;
     }
@@ -132,7 +132,7 @@ public class FirebaseAuthManager {
                 .addOnCompleteListener(listener);
     }
 
-    // 7. Truy cập FirebaseAuth khi cần thiết
+    // 7. Truy cập mAuth khi cần thiết
     public void register(String fullName, String email, String password, OnCompleteListener<AuthResult> listener) {
         mAuth.createUserWithEmailAndPassword(email.trim(), password.trim())
                 .addOnCompleteListener(task -> {

@@ -43,7 +43,7 @@ public class LoginFragment extends Fragment {
         super.onViewCreated(view, savedInstanceState);
 
         try {
-            authManager = new FirebaseAuthManager();
+            authManager = new FirebaseAuthManager(requireContext());
         } catch (Exception e) {
             e.printStackTrace();
         }
