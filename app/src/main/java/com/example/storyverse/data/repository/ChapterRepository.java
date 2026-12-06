@@ -1,22 +1,28 @@
-
 package com.example.storyverse.data.repository;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
 
 import com.example.storyverse.data.local.dao.ChapterDao;
 import com.example.storyverse.data.local.database.StoryVerseDatabase;
 import com.example.storyverse.data.local.entity.ChapterEntity;
+import com.example.storyverse.data.local.entity.StoryEntity;
 import com.example.storyverse.data.remote.firebase.ChapterFirestoreDataSource;
 import com.example.storyverse.data.remote.firebase.FirestoreManager;
+import com.google.firebase.FirebaseApp;
+import com.google.firebase.auth.FirebaseAuth;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -27,6 +33,16 @@ import okhttp3.Response;
 
 public class ChapterRepository {
 
+    public static final int GUEST_PREVIEW_CHAPTERS = 3;
+
+    // Bump the namespace once so previews cached by older releases are revalidated.
+    private static final String PREF_CHAPTER_SYNC = "chapter_sync_v2";
+    private static final String SYNC_FULL = "full";
+    private static final String SYNC_PREVIEW = "preview";
+    private static final long STALE_AFTER_MS = 12L * 60L * 60L * 1000L;
+
+    private final StoryVerseDatabase database;
+    private final SharedPreferences syncPreferences;
     private final ChapterDao chapterDao;
     private final ChapterFirestoreDataSource chapterFirestoreDataSource;
 
@@ -36,7 +52,6 @@ public class ChapterRepository {
     private final Handler mainHandler =
             new Handler(Looper.getMainLooper());
 
-    // HTTP client dùng chung, tăng thời gian chờ tải ebook.
     private final OkHttpClient httpClient =
             new OkHttpClient.Builder()
                     .connectTimeout(30, TimeUnit.SECONDS)
@@ -48,18 +63,18 @@ public class ChapterRepository {
 
     public ChapterRepository(Context context) {
 
-        StoryVerseDatabase database =
-                StoryVerseDatabase.getInstance(
-                        context.getApplicationContext()
-                );
+        Context appContext = context.getApplicationContext();
+
+        database = StoryVerseDatabase.getInstance(appContext);
+
+        syncPreferences = appContext.getSharedPreferences(
+                PREF_CHAPTER_SYNC,
+                Context.MODE_PRIVATE
+        );
 
         chapterDao = database.chapterDao();
         chapterFirestoreDataSource = new ChapterFirestoreDataSource();
     }
-
-    // =========================
-    // INSERT
-    // =========================
 
     public void insertChapter(
             ChapterEntity chapter,
@@ -83,22 +98,6 @@ public class ChapterRepository {
                 postError(onError, e);
             }
         });
-    }
-
-    // Tương thích với các module đang sử dụng phiên bản 2 tham số.
-    public void insertChapters(
-            List<ChapterEntity> chapters,
-            Runnable onComplete
-    ) {
-        insertChapters(
-                chapters,
-                onComplete,
-                error -> android.util.Log.e(
-                        "ChapterRepository",
-                        "Không thể lưu danh sách chương",
-                        error
-                )
-        );
     }
 
     public void insertChapters(
@@ -127,10 +126,6 @@ public class ChapterRepository {
             }
         });
     }
-
-    // =========================
-    // GET FROM ROOM
-    // =========================
 
     public void getChaptersByStoryId(
             String storyId,
@@ -195,7 +190,9 @@ public class ChapterRepository {
         if (!isValidId(storyId) || chapterNumber < 1) {
             postError(
                     callback,
-                    new IllegalArgumentException("Thông tin chương không hợp lệ")
+                    new IllegalArgumentException(
+                            "Thông tin chương không hợp lệ"
+                    )
             );
             return;
         }
@@ -217,27 +214,36 @@ public class ChapterRepository {
         });
     }
 
-    // =========================
-    // READER NAVIGATION / PAGING
-    // =========================
-
     public void getChaptersByStoryIdPaged(
             String storyId,
             int limit,
             int offset,
             RepositoryCallback<List<ChapterEntity>> callback
     ) {
+
         if (!isValidId(storyId)) {
-            postError(callback, new IllegalArgumentException("Story ID không hợp lệ"));
+            postError(
+                    callback,
+                    new IllegalArgumentException("Story ID không hợp lệ")
+            );
             return;
         }
+
         int safeLimit = Math.max(1, Math.min(limit, 100));
         int safeOffset = Math.max(0, offset);
+
         executorService.execute(() -> {
+
             try {
-                postSuccess(callback, chapterDao.getChaptersByStoryIdPaged(
-                        storyId.trim(), safeLimit, safeOffset
-                ));
+                postSuccess(
+                        callback,
+                        chapterDao.getChaptersByStoryIdPaged(
+                                storyId.trim(),
+                                safeLimit,
+                                safeOffset
+                        )
+                );
+
             } catch (Exception error) {
                 postError(callback, error);
             }
@@ -249,15 +255,28 @@ public class ChapterRepository {
             int currentChapterNumber,
             RepositoryCallback<ChapterEntity> callback
     ) {
+
         if (!isValidId(storyId) || currentChapterNumber < 1) {
-            postError(callback, new IllegalArgumentException("Thông tin chương không hợp lệ"));
+            postError(
+                    callback,
+                    new IllegalArgumentException(
+                            "Thông tin chương không hợp lệ"
+                    )
+            );
             return;
         }
+
         executorService.execute(() -> {
+
             try {
-                postSuccess(callback, chapterDao.getNextChapter(
-                        storyId.trim(), currentChapterNumber
-                ));
+                postSuccess(
+                        callback,
+                        chapterDao.getNextChapter(
+                                storyId.trim(),
+                                currentChapterNumber
+                        )
+                );
+
             } catch (Exception error) {
                 postError(callback, error);
             }
@@ -269,24 +288,33 @@ public class ChapterRepository {
             int currentChapterNumber,
             RepositoryCallback<ChapterEntity> callback
     ) {
+
         if (!isValidId(storyId) || currentChapterNumber < 1) {
-            postError(callback, new IllegalArgumentException("Thông tin chương không hợp lệ"));
+            postError(
+                    callback,
+                    new IllegalArgumentException(
+                            "Thông tin chương không hợp lệ"
+                    )
+            );
             return;
         }
+
         executorService.execute(() -> {
+
             try {
-                postSuccess(callback, chapterDao.getPreviousChapter(
-                        storyId.trim(), currentChapterNumber
-                ));
+                postSuccess(
+                        callback,
+                        chapterDao.getPreviousChapter(
+                                storyId.trim(),
+                                currentChapterNumber
+                        )
+                );
+
             } catch (Exception error) {
                 postError(callback, error);
             }
         });
     }
-
-    // =========================
-    // CACHE
-    // =========================
 
     public void isChapterCached(
             String chapterId,
@@ -342,10 +370,6 @@ public class ChapterRepository {
         });
     }
 
-    // =========================
-    // FIRESTORE -> ROOM
-    // =========================
-
     public void fetchAndCacheChapters(
             String storyId,
             Runnable onComplete,
@@ -360,48 +384,38 @@ public class ChapterRepository {
             return;
         }
 
-        chapterFirestoreDataSource.getChaptersByStoryId(
-                storyId,
-                new FirestoreManager.FirestoreCallback<List<ChapterEntity>>() {
+        fetchFromFirestore(
+                storyId.trim(),
+                new RepositoryCallback<List<ChapterEntity>>() {
 
                     @Override
-                    public void onSuccess(List<ChapterEntity> chapters) {
-
-                        executorService.execute(() -> {
-
-                            try {
-                                if (chapters == null) {
-                                    throw new IllegalStateException(
-                                            "Không nhận được danh sách chương từ Firestore"
-                                    );
-                                }
-
-                                if (!chapters.isEmpty()) {
-                                    chapterDao.insertChapters(chapters);
-                                }
-
-                                postComplete(onComplete);
-
-                            } catch (Exception e) {
-                                postError(onError, e);
-                            }
-                        });
+                    public void onSuccess(List<ChapterEntity> result) {
+                        postComplete(onComplete);
                     }
 
                     @Override
-                    public void onFailure(Exception e) {
+                    public void onError(Exception e) {
                         postError(onError, e);
                     }
                 }
         );
     }
 
-    // =========================
-    // CACHE FIRST, FIRESTORE FALLBACK
-    // =========================
+    public void getChaptersFromCacheOrFirestore(
+            String storyId,
+            RepositoryCallback<List<ChapterEntity>> callback
+    ) {
+
+        getChaptersFromCacheOrFirestore(
+                storyId,
+                false,
+                callback
+        );
+    }
 
     public void getChaptersFromCacheOrFirestore(
             String storyId,
+            boolean forceRefresh,
             RepositoryCallback<List<ChapterEntity>> callback
     ) {
 
@@ -413,61 +427,293 @@ public class ChapterRepository {
             return;
         }
 
+        final String validStoryId = storyId.trim();
+
         executorService.execute(() -> {
 
-            try {
-                List<ChapterEntity> cachedChapters =
-                        chapterDao.getChaptersByStoryId(storyId);
+            List<ChapterEntity> visibleCache = null;
 
-                if (cachedChapters != null && !cachedChapters.isEmpty()) {
-                    postSuccess(callback, cachedChapters);
+            try {
+                visibleCache = normalize(
+                        applyAccessRule(
+                                chapterDao.getChaptersByStoryId(validStoryId)
+                        )
+                );
+
+                if (!forceRefresh
+                        && !needsRefresh(validStoryId, visibleCache)) {
+
+                    if (isSignedIn()
+                            && SYNC_FULL.equals(readSyncLevel(validStoryId))) {
+                        database.storyDao().updateChapterCountFromChapters(
+                                validStoryId,
+                                chapterDao.getChapterCountByStoryId(validStoryId)
+                        );
+                    }
+
+                    postSuccess(callback, visibleCache);
                     return;
                 }
 
-                chapterFirestoreDataSource.getChaptersByStoryId(
-                        storyId,
-                        new FirestoreManager.FirestoreCallback<List<ChapterEntity>>() {
-
-                            @Override
-                            public void onSuccess(List<ChapterEntity> result) {
-
-                                executorService.execute(() -> {
-
-                                    try {
-                                        if (result == null) {
-                                            throw new IllegalStateException(
-                                                    "Danh sách chương không hợp lệ"
-                                            );
-                                        }
-
-                                        if (!result.isEmpty()) {
-                                            chapterDao.insertChapters(result);
-                                        }
-
-                                        postSuccess(callback, result);
-
-                                    } catch (Exception e) {
-                                        postError(callback, e);
-                                    }
-                                });
-                            }
-
-                            @Override
-                            public void onFailure(Exception e) {
-                                postError(callback, e);
-                            }
-                        }
-                );
-
             } catch (Exception e) {
                 postError(callback, e);
+                return;
             }
+
+            final List<ChapterEntity> fallback = visibleCache;
+
+            fetchFromFirestore(
+                    validStoryId,
+                    new RepositoryCallback<List<ChapterEntity>>() {
+
+                        @Override
+                        public void onSuccess(List<ChapterEntity> result) {
+                            postSuccessDirect(callback, result);
+                        }
+
+                        @Override
+                        public void onError(Exception e) {
+
+                            if (fallback != null && !fallback.isEmpty()) {
+                                postSuccessDirect(callback, fallback);
+                            } else {
+                                postErrorDirect(callback, e);
+                            }
+                        }
+                    }
+            );
         });
     }
 
-    // =========================================
-    // LƯU TOÀN VĂN VÀO ROOM
-    // =========================================
+    public boolean isPreviewOnly(String storyId) {
+        return !isSignedIn()
+                || !SYNC_FULL.equals(readSyncLevel(storyId));
+    }
+
+    private boolean isSignedIn() {
+        return FirebaseAuth.getInstance().getCurrentUser() != null;
+    }
+
+    private boolean needsRefresh(
+            String storyId,
+            List<ChapterEntity> visibleCache
+    ) {
+
+        if (visibleCache == null || visibleCache.isEmpty()) {
+            return true;
+        }
+
+        String syncLevel = readSyncLevel(storyId);
+        if (!isSignedIn()) {
+            if (!SYNC_PREVIEW.equals(syncLevel)) {
+                return true;
+            }
+            long previewSyncTime = syncPreferences.getLong(
+                    syncTimeKey(storyId), 0L
+            );
+            return System.currentTimeMillis() - previewSyncTime > STALE_AFTER_MS;
+        }
+
+        if (!SYNC_FULL.equals(syncLevel)) {
+            return true;
+        }
+
+        long lastSync = syncPreferences.getLong(
+                syncTimeKey(storyId),
+                0L
+        );
+
+        return System.currentTimeMillis() - lastSync > STALE_AFTER_MS;
+    }
+
+    private String readSyncLevel(String storyId) {
+        return syncPreferences.getString(
+                syncLevelKey(storyId),
+                ""
+        );
+    }
+
+    private void markSynced(String storyId, boolean full) {
+
+        syncPreferences.edit()
+                .putString(
+                        syncLevelKey(storyId),
+                        full ? SYNC_FULL : SYNC_PREVIEW
+                )
+                .putLong(
+                        syncTimeKey(storyId),
+                        System.currentTimeMillis()
+                )
+                .apply();
+    }
+
+    private String syncLevelKey(String storyId) {
+        return "level_" + projectCacheNamespace() + "_" + storyId;
+    }
+
+    private String syncTimeKey(String storyId) {
+        return "time_" + projectCacheNamespace() + "_" + storyId;
+    }
+
+    private String projectCacheNamespace() {
+        FirebaseApp app = FirebaseApp.getInstance();
+        String projectId = app.getOptions().getProjectId();
+        return projectId == null || projectId.trim().isEmpty()
+                ? "unknown_project"
+                : projectId.trim();
+    }
+
+    private List<ChapterEntity> applyAccessRule(
+            List<ChapterEntity> chapters
+    ) {
+
+        List<ChapterEntity> result = new ArrayList<>();
+
+        if (chapters == null) {
+            return result;
+        }
+
+        boolean signedIn = isSignedIn();
+
+        for (ChapterEntity chapter : chapters) {
+
+            if (chapter == null) {
+                continue;
+            }
+
+            if (signedIn
+                    || chapter.getChapterNumber()
+                    <= GUEST_PREVIEW_CHAPTERS) {
+
+                result.add(chapter);
+            }
+        }
+
+        return result;
+    }
+
+    private List<ChapterEntity> normalize(
+            List<ChapterEntity> chapters
+    ) {
+
+        Map<Integer, ChapterEntity> byNumber =
+                new LinkedHashMap<>();
+
+        if (chapters != null) {
+
+            for (ChapterEntity chapter : chapters) {
+
+                if (chapter == null
+                        || chapter.getChapterNumber() < 1
+                        || !isValidId(chapter.getChapterId())) {
+                    continue;
+                }
+
+                ChapterEntity existing =
+                        byNumber.get(chapter.getChapterNumber());
+
+                if (existing == null
+                        || chapter.getUpdatedAt()
+                        >= existing.getUpdatedAt()) {
+
+                    byNumber.put(
+                            chapter.getChapterNumber(),
+                            chapter
+                    );
+                }
+            }
+        }
+
+        List<ChapterEntity> result =
+                new ArrayList<>(byNumber.values());
+
+        result.sort((a, b) -> Integer.compare(
+                a.getChapterNumber(),
+                b.getChapterNumber()
+        ));
+
+        return result;
+    }
+
+    private void fetchFromFirestore(
+            String storyId,
+            RepositoryCallback<List<ChapterEntity>> callback
+    ) {
+
+        final boolean signedIn = isSignedIn();
+
+        chapterFirestoreDataSource.getChaptersByStoryId(
+                storyId,
+                new FirestoreManager.FirestoreCallback<List<ChapterEntity>>() {
+
+                    @Override
+                    public void onSuccess(List<ChapterEntity> chapters) {
+
+                        executorService.execute(() -> {
+
+                            try {
+
+                                if (chapters == null) {
+                                    throw new IllegalStateException(
+                                            "Không nhận được danh sách chương từ Firestore"
+                                    );
+                                }
+
+                                List<ChapterEntity> clean =
+                                        normalize(chapters);
+
+                                if (signedIn && clean.isEmpty()) {
+                                    StoryEntity story =
+                                            database.storyDao().getStoryById(storyId);
+                                    if (story != null && story.getChapterCount() > 0) {
+                                        throw new IllegalStateException(
+                                                "Firestore trả về 0 chương cho truyện có "
+                                                        + story.getChapterCount()
+                                                        + " chương đã khai báo"
+                                        );
+                                    }
+                                }
+
+                                database.runInTransaction(() -> {
+                                    if (!clean.isEmpty()) {
+                                        chapterDao.insertChapters(clean);
+                                    }
+
+                                    if (signedIn) {
+                                        database.storyDao().updateChapterCountFromChapters(
+                                                storyId,
+                                                clean.size()
+                                        );
+                                    }
+                                });
+
+                                markSynced(storyId, signedIn);
+
+                                if (callback != null) {
+                                    callback.onSuccess(
+                                            applyAccessRule(clean)
+                                    );
+                                }
+
+                            } catch (Exception e) {
+
+                                if (callback != null) {
+                                    callback.onError(e);
+                                }
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void onFailure(Exception e) {
+
+                        if (callback != null) {
+                            callback.onError(e);
+                        }
+                    }
+                }
+        );
+    }
 
     public void saveFullTextChapter(
             String storyId,
@@ -489,17 +735,21 @@ public class ChapterRepository {
                             "Thông tin toàn văn không hợp lệ"
                     )
             );
+
             return;
         }
 
         executorService.execute(() -> {
 
             try {
+
                 String cleanContent = content.trim();
 
-                int wordCount = cleanContent.split("\\s+").length;
+                int wordCount =
+                        cleanContent.split("\\s+").length;
 
-                long currentTime = System.currentTimeMillis();
+                long currentTime =
+                        System.currentTimeMillis();
 
                 ChapterEntity chapter = new ChapterEntity(
                         chapterId,
@@ -523,10 +773,6 @@ public class ChapterRepository {
         });
     }
 
-    // =========================================
-    // WIKISOURCE -> ROOM + FIRESTORE
-    // =========================================
-
     public void fetchAndSaveWikisourceFullText(
             String storyId,
             String chapterId,
@@ -544,6 +790,7 @@ public class ChapterRepository {
                             "Thông tin tác phẩm không hợp lệ"
                     )
             );
+
             return;
         }
 
@@ -578,12 +825,18 @@ public class ChapterRepository {
 
                                                     @Override
                                                     public void onSuccess(Void result) {
-                                                        postSuccess(callback, chapter);
+                                                        postSuccess(
+                                                                callback,
+                                                                chapter
+                                                        );
                                                     }
 
                                                     @Override
                                                     public void onFailure(Exception e) {
-                                                        postError(callback, e);
+                                                        postError(
+                                                                callback,
+                                                                e
+                                                        );
                                                     }
                                                 }
                                         );
@@ -599,16 +852,14 @@ public class ChapterRepository {
 
                     @Override
                     public void onError(String message) {
-                        postError(callback, new Exception(message));
+                        postError(
+                                callback,
+                                new Exception(message)
+                        );
                     }
                 }
         );
     }
-
-    // =========================================
-    // GUTENDEX -> ROOM + FIRESTORE
-    // TẢI EBOOK CÔNG KHAI
-    // =========================================
 
     public void fetchAndSaveGutendexBook(
             int bookId,
@@ -623,14 +874,18 @@ public class ChapterRepository {
 
             postError(
                     callback,
-                    new IllegalArgumentException("Thông tin sách không hợp lệ")
+                    new IllegalArgumentException(
+                            "Thông tin sách không hợp lệ"
+                    )
             );
+
             return;
         }
 
         executorService.execute(() -> {
 
             try {
+
                 Request infoRequest = new Request.Builder()
                         .url("https://gutendex.com/books/?ids=" + bookId)
                         .header("User-Agent", "STORYVERSE/1.0")
@@ -639,11 +894,12 @@ public class ChapterRepository {
                 String title;
                 String downloadUrl = null;
 
-                // BƯỚC 1: LẤY THÔNG TIN EBOOK
                 try (Response response =
                              httpClient.newCall(infoRequest).execute()) {
 
-                    if (!response.isSuccessful() || response.body() == null) {
+                    if (!response.isSuccessful()
+                            || response.body() == null) {
+
                         throw new IOException(
                                 "Không lấy được thông tin ebook. HTTP "
                                         + response.code()
@@ -653,47 +909,57 @@ public class ChapterRepository {
                     JSONObject root =
                             new JSONObject(response.body().string());
 
-                    JSONArray results = root.optJSONArray("results");
+                    JSONArray results =
+                            root.optJSONArray("results");
 
-                    if (results == null || results.length() == 0) {
+                    if (results == null
+                            || results.length() == 0) {
+
                         throw new IOException(
                                 "Không tìm thấy ebook ID " + bookId
                         );
                     }
 
-                    JSONObject book = results.getJSONObject(0);
+                    JSONObject book =
+                            results.getJSONObject(0);
 
-                    // Chỉ tải toàn văn khi Gutendex xác nhận copyright=false.
-                    // null/true được xem là chưa đủ căn cứ để sao chép nội dung.
-                    if (book.isNull("copyright") || book.optBoolean("copyright", true)) {
+                    if (book.isNull("copyright")
+                            || book.optBoolean("copyright", true)) {
+
                         throw new IOException(
                                 "Không nhập toàn văn: nguồn không xác nhận sách thuộc phạm vi công cộng."
                         );
                     }
 
-                    title = book.optString("title", "Untitled");
+                    title = book.optString(
+                            "title",
+                            "Untitled"
+                    );
 
-                    JSONObject formats = book.getJSONObject("formats");
+                    JSONObject formats =
+                            book.getJSONObject("formats");
 
-                    Iterator<String> keys = formats.keys();
+                    Iterator<String> keys =
+                            formats.keys();
 
-                    // Ưu tiên văn bản UTF-8.
                     while (keys.hasNext()) {
+
                         String key = keys.next();
 
                         if (key.startsWith("text/plain")
-                                && key.toLowerCase().contains("utf-8")) {
+                                && key.toLowerCase(java.util.Locale.ROOT).contains("utf-8")) {
 
                             downloadUrl = formats.optString(key);
                             break;
                         }
                     }
 
-                    // Nếu không có UTF-8 thì lấy text/plain.
                     if (downloadUrl == null) {
+
                         keys = formats.keys();
 
                         while (keys.hasNext()) {
+
                             String key = keys.next();
 
                             if (key.startsWith("text/plain")) {
@@ -704,13 +970,14 @@ public class ChapterRepository {
                     }
                 }
 
-                if (downloadUrl == null || downloadUrl.isEmpty()) {
+                if (downloadUrl == null
+                        || downloadUrl.isEmpty()) {
+
                     throw new IOException(
                             "Ebook không có định dạng văn bản phù hợp"
                     );
                 }
 
-                // BƯỚC 2: TẢI TOÀN VĂN
                 Request contentRequest = new Request.Builder()
                         .url(downloadUrl)
                         .header("User-Agent", "STORYVERSE/1.0")
@@ -721,7 +988,9 @@ public class ChapterRepository {
                 try (Response response =
                              httpClient.newCall(contentRequest).execute()) {
 
-                    if (!response.isSuccessful() || response.body() == null) {
+                    if (!response.isSuccessful()
+                            || response.body() == null) {
+
                         throw new IOException(
                                 "Không tải được nội dung ebook. HTTP "
                                         + response.code()
@@ -732,13 +1001,16 @@ public class ChapterRepository {
                 }
 
                 if (content.trim().isEmpty()) {
-                    throw new IOException("Nội dung ebook trống");
+                    throw new IOException(
+                            "Nội dung ebook trống"
+                    );
                 }
 
                 LogGutendex("Đã tải nội dung: " + title);
-                LogGutendex("Số ký tự tải được: " + content.length());
+                LogGutendex(
+                        "Số ký tự tải được: " + content.length()
+                );
 
-                // BƯỚC 3: LƯU ROOM
                 saveFullTextChapter(
                         storyId,
                         chapterId,
@@ -747,21 +1019,28 @@ public class ChapterRepository {
                         new RepositoryCallback<ChapterEntity>() {
 
                             @Override
-                            public void onSuccess(ChapterEntity chapter) {
+                            public void onSuccess(
+                                    ChapterEntity chapter
+                            ) {
 
-                                // BƯỚC 4: ĐỒNG BỘ FIRESTORE
                                 chapterFirestoreDataSource.saveChapter(
                                         chapter,
                                         new FirestoreManager.FirestoreCallback<Void>() {
 
                                             @Override
                                             public void onSuccess(Void result) {
-                                                postSuccess(callback, chapter);
+                                                postSuccess(
+                                                        callback,
+                                                        chapter
+                                                );
                                             }
 
                                             @Override
                                             public void onFailure(Exception e) {
-                                                postError(callback, e);
+                                                postError(
+                                                        callback,
+                                                        e
+                                                );
                                             }
                                         }
                                 );
@@ -781,12 +1060,11 @@ public class ChapterRepository {
     }
 
     private void LogGutendex(String message) {
-        android.util.Log.d("STORYVERSE_IMPORT", message);
+        android.util.Log.d(
+                "STORYVERSE_IMPORT",
+                message
+        );
     }
-
-    // =========================
-    // DELETE
-    // =========================
 
     public void deleteChapter(
             ChapterEntity chapter,
@@ -797,6 +1075,7 @@ public class ChapterRepository {
         executorService.execute(() -> {
 
             try {
+
                 if (chapter == null) {
                     throw new IllegalArgumentException(
                             "Chapter không được null"
@@ -823,6 +1102,7 @@ public class ChapterRepository {
                     onError,
                     new IllegalArgumentException("Story ID không hợp lệ")
             );
+
             return;
         }
 
@@ -855,10 +1135,6 @@ public class ChapterRepository {
         });
     }
 
-    // =========================
-    // HELPERS
-    // =========================
-
     private boolean isValidId(String id) {
         return id != null && !id.trim().isEmpty();
     }
@@ -876,7 +1152,9 @@ public class ChapterRepository {
     ) {
 
         if (callback != null) {
-            mainHandler.post(() -> callback.onSuccess(result));
+            mainHandler.post(
+                    () -> callback.onSuccess(result)
+            );
         }
     }
 
@@ -886,8 +1164,24 @@ public class ChapterRepository {
     ) {
 
         if (callback != null) {
-            mainHandler.post(() -> callback.onError(error));
+            mainHandler.post(
+                    () -> callback.onError(error)
+            );
         }
+    }
+
+    private <T> void postSuccessDirect(
+            RepositoryCallback<T> callback,
+            T result
+    ) {
+        postSuccess(callback, result);
+    }
+
+    private <T> void postErrorDirect(
+            RepositoryCallback<T> callback,
+            Exception error
+    ) {
+        postError(callback, error);
     }
 
     private <T> void postError(
@@ -896,7 +1190,9 @@ public class ChapterRepository {
     ) {
 
         if (callback != null) {
-            mainHandler.post(() -> callback.onError(error));
+            mainHandler.post(
+                    () -> callback.onError(error)
+            );
         }
     }
 
@@ -908,4 +1204,5 @@ public class ChapterRepository {
     public interface ErrorCallback {
         void onError(Exception e);
     }
+
 }

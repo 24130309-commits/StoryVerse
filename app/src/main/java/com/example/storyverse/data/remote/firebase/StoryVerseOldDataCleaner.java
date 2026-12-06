@@ -1,6 +1,7 @@
 
 package com.example.storyverse.data.remote.firebase;
 
+import com.example.storyverse.BuildConfig;
 import com.google.android.gms.tasks.Task;
 import com.google.android.gms.tasks.Tasks;
 import com.google.firebase.firestore.DocumentReference;
@@ -48,6 +49,13 @@ public final class StoryVerseOldDataCleaner {
     }
 
     public static void cleanOldData(Callback callback) {
+
+        if (!BuildConfig.DEBUG) {
+            if (callback != null) {
+                callback.onComplete(false, "Dọn dữ liệu chỉ được phép chạy ở bản debug.");
+            }
+            return;
+        }
 
         FirebaseFirestore db = FirebaseFirestore.getInstance();
 

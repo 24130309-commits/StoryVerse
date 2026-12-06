@@ -2,10 +2,10 @@
 package com.example.storyverse.data.local.dao;
 
 import androidx.room.Dao;
+import androidx.room.Delete;
 import androidx.room.Insert;
 import androidx.room.OnConflictStrategy;
 import androidx.room.Query;
-import androidx.room.Transaction;
 
 import com.example.storyverse.data.local.entity.CategoryEntity;
 import com.example.storyverse.data.local.entity.StoryCategoryEntity;
@@ -15,76 +15,45 @@ import java.util.List;
 @Dao
 public interface StoryCategoryDao {
 
-    // INSERT
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    void insertStoryCategory(StoryCategoryEntity relation);
+    void insertStoryCategory(StoryCategoryEntity storyCategory);
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    void insertStoryCategories(List<StoryCategoryEntity> relations);
+    void insertStoryCategories(List<StoryCategoryEntity> storyCategories);
 
-    // GET RELATIONS
+    // Lấy các quan hệ Story - Category
     @Query("SELECT * FROM story_categories WHERE storyId = :storyId")
-    List<StoryCategoryEntity> getRelationsByStoryId(String storyId);
+    List<StoryCategoryEntity> getCategoriesByStoryId(String storyId);
 
     @Query("SELECT * FROM story_categories WHERE categoryId = :categoryId")
-    List<StoryCategoryEntity> getRelationsByCategoryId(String categoryId);
+    List<StoryCategoryEntity> getStoriesByCategoryId(String categoryId);
 
-    // GET CATEGORIES
+    // Lấy thông tin Category thực tế của một truyện
     @Query(
-            "SELECT categories.* FROM categories " +
-                    "INNER JOIN story_categories " +
-                    "ON categories.categoryId = story_categories.categoryId " +
-                    "WHERE story_categories.storyId = :storyId " +
-                    "ORDER BY categories.name ASC"
+            "SELECT c.* FROM categories AS c " +
+                    "INNER JOIN story_categories AS sc " +
+                    "ON c.categoryId = sc.categoryId " +
+                    "WHERE sc.storyId = :storyId " +
+                    "ORDER BY c.name COLLATE NOCASE ASC"
     )
-    List<CategoryEntity> getCategoriesByStoryId(String storyId);
+    List<CategoryEntity> getCategoryEntitiesByStoryId(String storyId);
 
     @Query(
-            "SELECT categories.* FROM categories " +
-                    "INNER JOIN story_categories " +
-                    "ON categories.categoryId = story_categories.categoryId " +
-                    "WHERE story_categories.storyId = :storyId " +
-                    "AND categories.categoryId = :categoryId LIMIT 1"
+            "SELECT EXISTS(" +
+                    "SELECT 1 FROM story_categories " +
+                    "WHERE storyId = :storyId AND categoryId = :categoryId)"
     )
-    CategoryEntity getStoryCategory(
-            String storyId,
-            String categoryId
-    );
+    boolean exists(String storyId, String categoryId);
 
-    // DELETE RELATIONS
-    @Query("DELETE FROM story_categories WHERE storyId = :storyId")
-    void deleteByStoryId(String storyId);
+    @Delete
+    void deleteStoryCategory(StoryCategoryEntity storyCategory);
 
     @Query("DELETE FROM story_categories WHERE storyId = :storyId")
     void deleteCategoriesByStoryId(String storyId);
 
     @Query("DELETE FROM story_categories WHERE categoryId = :categoryId")
-    void deleteByCategoryId(String categoryId);
+    void deleteStoriesByCategoryId(String categoryId);
 
-    @Query(
-            "DELETE FROM story_categories " +
-                    "WHERE storyId = :storyId AND categoryId = :categoryId"
-    )
-    void deleteRelation(String storyId, String categoryId);
-
-    // COUNT
-    @Query("SELECT COUNT(*) FROM story_categories WHERE storyId = :storyId")
-    int getCategoryCountByStoryId(String storyId);
-
-    // REPLACE RELATIONS
-    @Transaction
-    default void replaceStoryCategories(
-            String storyId,
-            List<StoryCategoryEntity> relations
-    ) {
-        deleteByStoryId(storyId);
-
-        if (relations != null && !relations.isEmpty()) {
-            insertStoryCategories(relations);
-        }
-    }
-
-    // DELETE ALL
     @Query("DELETE FROM story_categories")
-    void deleteAllRelations();
+    void deleteAllStoryCategories();
 }

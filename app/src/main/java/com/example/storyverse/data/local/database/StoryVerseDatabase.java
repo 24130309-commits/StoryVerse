@@ -47,7 +47,7 @@ import com.example.storyverse.data.local.entity.UserEntity;
                 CommentEntity.class,
                 NotificationEntity.class
         },
-        version = 5,
+        version = 7,
         exportSchema = false
 )
 public abstract class StoryVerseDatabase extends RoomDatabase {
@@ -167,6 +167,31 @@ public abstract class StoryVerseDatabase extends RoomDatabase {
                 }
             };
 
+    private static final Migration MIGRATION_5_6 =
+            new Migration(5, 6) {
+                @Override
+                public void migrate(@NonNull SupportSQLiteDatabase database) {
+                    database.execSQL("ALTER TABLE comments ADD COLUMN userName TEXT");
+                }
+            };
+
+    // Version 6 -> 7: retain catalog provenance and identify existing sample rows.
+    private static final Migration MIGRATION_6_7 =
+            new Migration(6, 7) {
+                @Override
+                public void migrate(@NonNull SupportSQLiteDatabase database) {
+                    database.execSQL("ALTER TABLE stories ADD COLUMN dataSource TEXT");
+                    database.execSQL("ALTER TABLE chapters ADD COLUMN dataSource TEXT");
+                    database.execSQL(
+                            "UPDATE stories SET dataSource = 'STORYVERSE_MOCK_360' " +
+                                    "WHERE source = 'STORYVERSE_MOCK' " +
+                                    "OR description LIKE '%dữ liệu minh họa để nhóm kiểm thử%'");
+                    database.execSQL(
+                            "UPDATE chapters SET dataSource = 'STORYVERSE_MOCK_360' " +
+                                    "WHERE content LIKE 'Đây là nội dung chương mẫu %'");
+                }
+            };
+
     private static volatile StoryVerseDatabase INSTANCE;
 
     public abstract UserDao userDao();
@@ -206,7 +231,9 @@ public abstract class StoryVerseDatabase extends RoomDatabase {
                                     MIGRATION_1_2,
                                     MIGRATION_2_3,
                                     MIGRATION_3_4,
-                                    MIGRATION_4_5
+                                    MIGRATION_4_5,
+                                    MIGRATION_5_6,
+                                    MIGRATION_6_7
                             )
                             .build();
                 }

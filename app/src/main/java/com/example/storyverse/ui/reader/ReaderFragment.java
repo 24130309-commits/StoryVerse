@@ -1,11 +1,6 @@
 
 package com.example.storyverse.ui.reader;
 
-import androidx.recyclerview.widget.LinearLayoutManager;
-import androidx.recyclerview.widget.RecyclerView;
-
-import com.example.storyverse.adapter.ChapterAdapter;
-
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
@@ -21,19 +16,26 @@ import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.navigation.NavController;
 import androidx.navigation.Navigation;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.storyverse.R;
+import com.example.storyverse.adapter.ChapterAdapter;
 import com.example.storyverse.data.local.entity.ChapterEntity;
 import com.example.storyverse.data.local.entity.ReadingHistoryEntity;
 import com.example.storyverse.data.local.entity.ReadingProgressEntity;
+import com.example.storyverse.utils.UserSessionManager;
 import com.example.storyverse.viewmodel.ReaderViewModel;
+import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 
 import java.util.List;
@@ -41,103 +43,95 @@ import java.util.UUID;
 
 public class ReaderFragment extends Fragment {
 
-    // Dữ liệu dùng để chạy thử chức năng đọc truyện.
-    private static final String DEMO_STORY_ID =
-            "story_demo_001";
+    private static final String ARG_STORY_ID = "storyId";
+    private static final String ARG_STORY_TITLE = "storyTitle";
+    private static final String ARG_CHAPTER_ID = "chapterId";
 
-    private static final String DEMO_USER_ID =
-            "demo_user";
+    private static final String PREF_READER_SETTINGS = "reader_settings";
+    private static final String KEY_FONT_SIZE = "font_size";
+    private static final String KEY_BACKGROUND = "background";
+    private static final String KEY_LINE_SPACING = "line_spacing_extra";
 
-    // Màu sắc sử dụng trong giao diện đọc truyện.
-    private static final int PRIMARY_COLOR =
-            Color.parseColor("#6D5DFB");
+    private static final int BUTTON_TEXT_COLOR = Color.WHITE;
+    private static final float DISABLED_ALPHA = 0.45f;
 
-    private static final int BUTTON_TEXT_COLOR =
-            Color.WHITE;
+    private static final float FONT_SIZE_SMALL = 14f;
+    private static final float FONT_SIZE_MEDIUM = 16f;
+    private static final float FONT_SIZE_LARGE = 19f;
 
-    private static final float DISABLED_ALPHA =
-            0.45f;
+    private static final float LINE_SPACING_COMPACT = 4f;
+    private static final float LINE_SPACING_NORMAL = 8f;
+    private static final float LINE_SPACING_RELAXED = 12f;
 
-    // Các tùy chọn đọc truyện được lưu trên thiết bị.
-    private static final String PREF_READER_SETTINGS =
-            "reader_settings";
+    private static final int READER_BG_LIGHT = Color.parseColor("#FFFFFF");
+    private static final int READER_BG_CREAM = Color.parseColor("#FBF8F1");
+    private static final int READER_BG_DARK = Color.parseColor("#202124");
 
-    private static final String KEY_FONT_SIZE =
-            "font_size";
+    private static final int READER_TEXT_LIGHT = Color.parseColor("#302E32");
+    private static final int READER_TEXT_DARK = Color.parseColor("#F1F1F1");
 
-    private static final String KEY_BACKGROUND =
-            "background";
-
-    private static final float FONT_SIZE_SMALL =
-            14f;
-
-    private static final float FONT_SIZE_MEDIUM =
-            16f;
-
-    private static final float FONT_SIZE_LARGE =
-            19f;
-
-    private static final int READER_BG_LIGHT =
-            Color.parseColor("#FFFFFF");
-
-    private static final int READER_BG_CREAM =
-            Color.parseColor("#FBF8F1");
-
-    private static final int READER_BG_DARK =
-            Color.parseColor("#202124");
-
-    private static final int READER_TEXT_LIGHT =
-            Color.parseColor("#302E32");
-
-    private static final int READER_TEXT_DARK =
-            Color.parseColor("#F1F1F1");
+    private static final int SAVE_POSITION_THRESHOLD = 250;
 
     private ReaderViewModel readerViewModel;
 
-    // Các thành phần hiển thị trên màn hình đọc truyện.
     private ImageButton btnBack;
     private ImageButton btnChapterList;
+    private ImageButton btnReaderAi;
     private ImageButton btnReaderSettings;
+
     private Button btnPreviousChapter;
     private Button btnNextChapter;
+    private Button btnReaderRetry;
+
     private TextView tvReaderTitle;
     private TextView tvChapterNumber;
     private TextView tvChapterTitle;
     private TextView tvChapterContent;
     private TextView tvChapterProgress;
+    private TextView tvReaderAttribution;
+    private TextView tvReaderStateMessage;
+
     private ProgressBar progressReading;
     private ScrollView scrollReader;
 
-    // Ghi nhớ cỡ chữ và màu nền mà người đọc đã chọn.
+    private View readerLoadingContainer;
+    private View readerStateContainer;
+    private View readerContentContainer;
+
     private SharedPreferences readerPreferences;
 
-    private float currentFontSize =
-            FONT_SIZE_MEDIUM;
+    private String currentStoryId;
+    private String requestedChapterId;
 
-    private String currentBackground =
-            "cream";
+    private String currentStoryTitle = "Đang đọc truyện";
+    private String currentStoryAuthor;
+    private String currentStorySource;
+    private String currentStorySourceUrl;
+    private String currentStoryLicense;
+    private String currentUserId;
 
-    // Thông tin cần thiết để lưu và khôi phục vị trí đọc.
-    private int pendingScrollPosition = 0;
+    private float currentFontSize = FONT_SIZE_MEDIUM;
+    private float currentLineSpacingExtra = LINE_SPACING_NORMAL;
+    private String currentBackground = "cream";
 
-    private boolean shouldRestoreScroll = false;
-
-    private boolean isRestoringScroll = false;
-
-    private boolean chaptersLoaded = false;
-
-    private boolean progressLoaded = false;
-
-    private boolean progressLoadRequested = false;
-
+    private int pendingScrollPosition;
+    private int lastSavedPosition = -1;
     private int lastSavedProgress = -1;
+    private int primaryColor;
 
-    private String lastHistoryChapterId = null;
+    private boolean shouldRestoreScroll;
+    private boolean isRestoringScroll;
 
-    // Kiểm tra xem có thể chuyển sang chương trước hoặc sau hay không.
-    private boolean canGoPrevious = false;
+    private boolean chaptersLoaded;
+    private boolean progressLoaded;
+    private boolean progressLoadRequested;
 
-    private boolean canGoNext = false;
+    private boolean requestedChapterHandled;
+
+    private boolean canGoPrevious;
+    private boolean canGoNext;
+
+    private String lastHistoryChapterId;
 
     @Nullable
     @Override
@@ -146,7 +140,6 @@ public class ReaderFragment extends Fragment {
             @Nullable ViewGroup container,
             @Nullable Bundle savedInstanceState
     ) {
-
         return inflater.inflate(
                 R.layout.fragment_reader,
                 container,
@@ -159,142 +152,178 @@ public class ReaderFragment extends Fragment {
             @NonNull View view,
             @Nullable Bundle savedInstanceState
     ) {
+        super.onViewCreated(view, savedInstanceState);
+        progressLoaded = false;
+        progressLoadRequested = false;
+        chaptersLoaded = false;
+        isRestoringScroll = false;
+        lastSavedPosition = -1;
+        lastSavedProgress = -1;
 
-        super.onViewCreated(
-                view,
-                savedInstanceState
+        initViews(view);
+        primaryColor = ContextCompat.getColor(requireContext(), R.color.primary);
+
+        readerPreferences = requireContext().getSharedPreferences(
+                PREF_READER_SETTINGS,
+                Context.MODE_PRIVATE
         );
 
-        // Khởi tạo các thành phần giao diện.
-        initViews(view);
-
-        // Lấy lại cài đặt đọc truyện đã lưu trước đó.
-        readerPreferences =
-                requireContext().getSharedPreferences(
-                        PREF_READER_SETTINGS,
-                        Context.MODE_PRIVATE
-                );
-
+        initializeReaderIdentity();
         loadReaderSettings();
 
-        // Kết nối ViewModel để xử lý dữ liệu đọc truyện.
-        readerViewModel =
-                new ViewModelProvider(this)
-                        .get(ReaderViewModel.class);
+        readerViewModel = new ViewModelProvider(this)
+                .get(ReaderViewModel.class);
 
         setupButtonAppearance();
         setupListeners(view);
         observeViewModel();
 
-        // Thêm dữ liệu chương mẫu để kiểm tra giao diện đọc.
-        readerViewModel.insertSampleChapters(
-                DEMO_STORY_ID
-        );
+        tvReaderTitle.setText(currentStoryTitle);
+
+        if (currentStoryId == null || currentStoryId.trim().isEmpty()) {
+            showReaderState(
+                    "Không tìm thấy mã truyện. Vui lòng quay lại trang thông tin truyện.",
+                    false
+            );
+            return;
+        }
+
+        showLoadingState();
+        readerViewModel.loadChapters(currentStoryId);
     }
 
     private void initViews(View view) {
+        btnBack = view.findViewById(R.id.btn_back);
+        btnChapterList = view.findViewById(R.id.btn_chapter_list);
+        btnReaderAi = view.findViewById(R.id.btn_reader_ai);
+        btnReaderSettings = view.findViewById(R.id.btn_reader_settings);
 
-        btnBack =
-                view.findViewById(
-                        R.id.btn_back
-                );
+        btnPreviousChapter = view.findViewById(R.id.btn_previous_chapter);
+        btnNextChapter = view.findViewById(R.id.btn_next_chapter);
+        btnReaderRetry = view.findViewById(R.id.btn_reader_retry);
 
-        // Nút ba gạch dùng để mở danh sách chương.
-        btnChapterList =
-                view.findViewById(
-                        R.id.btn_chapter_list
-                );
+        tvReaderTitle = view.findViewById(R.id.tv_reader_title);
+        tvChapterNumber = view.findViewById(R.id.tv_chapter_number);
+        tvChapterTitle = view.findViewById(R.id.tv_chapter_title);
+        tvChapterContent = view.findViewById(R.id.tv_chapter_content);
+        tvChapterProgress = view.findViewById(R.id.tv_chapter_progress);
+        tvReaderAttribution = view.findViewById(R.id.tv_reader_attribution);
+        tvReaderStateMessage = view.findViewById(R.id.tv_reader_state_message);
 
-        btnReaderSettings =
-                view.findViewById(
-                        R.id.btn_reader_settings
-                );
+        progressReading = view.findViewById(R.id.progress_reading);
+        scrollReader = view.findViewById(R.id.scroll_reader);
 
-        btnPreviousChapter =
-                view.findViewById(
-                        R.id.btn_previous_chapter
-                );
+        readerLoadingContainer = view.findViewById(
+                R.id.reader_loading_container
+        );
 
-        btnNextChapter =
-                view.findViewById(
-                        R.id.btn_next_chapter
-                );
+        readerStateContainer = view.findViewById(
+                R.id.reader_state_container
+        );
 
-        tvReaderTitle =
-                view.findViewById(
-                        R.id.tv_reader_title
-                );
+        readerContentContainer = view.findViewById(
+                R.id.reader_content_container
+        );
+    }
 
-        tvChapterNumber =
-                view.findViewById(
-                        R.id.tv_chapter_number
-                );
+    private void initializeReaderIdentity() {
+        Bundle args = getArguments();
 
-        tvChapterTitle =
-                view.findViewById(
-                        R.id.tv_chapter_title
-                );
+        if (args != null) {
+            currentStoryId = args.getString(ARG_STORY_ID);
 
-        tvChapterContent =
-                view.findViewById(
-                        R.id.tv_chapter_content
-                );
+            requestedChapterId = args.getString(ARG_CHAPTER_ID);
 
-        tvChapterProgress =
-                view.findViewById(
-                        R.id.tv_chapter_progress
-                );
+            String title = args.getString(ARG_STORY_TITLE);
 
-        progressReading =
-                view.findViewById(
-                        R.id.progress_reading
-                );
+            if (title != null && !title.trim().isEmpty()) {
+                currentStoryTitle = title.trim();
+            }
 
-        scrollReader =
-                view.findViewById(
-                        R.id.scroll_reader
-                );
+            currentStoryAuthor = args.getString("storyAuthor");
+            currentStorySource = args.getString("storySource");
+            currentStorySourceUrl = args.getString("storySourceUrl");
+            currentStoryLicense = args.getString("storyLicense");
+        }
+
+        buildAttribution();
+
+        currentUserId = UserSessionManager.getCurrentUserId(
+                requireContext()
+        );
+    }
+
+    private void buildAttribution() {
+        StringBuilder attribution = new StringBuilder();
+
+        if ("STORYVERSE_MOCK".equals(currentStorySource)
+                || (currentStorySource != null
+                && currentStorySource.startsWith("STORYVERSE_MOCK"))) {
+            attribution.append("Nội dung hư cấu dùng cho đồ án STORYVERSE.");
+        }
+
+        if (hasText(currentStoryAuthor)) {
+            attribution.append("Tác giả: ")
+                    .append(currentStoryAuthor.trim());
+        }
+
+        if (hasText(currentStorySource)) {
+            appendAttributionLine(
+                    attribution,
+                    "Nguồn: " + currentStorySource.trim()
+            );
+        }
+
+        if (hasText(currentStorySourceUrl)) {
+            appendAttributionLine(
+                    attribution,
+                    currentStorySourceUrl.trim()
+            );
+        }
+
+        if (hasText(currentStoryLicense)) {
+            appendAttributionLine(
+                    attribution,
+                    "Giấy phép: " + currentStoryLicense.trim()
+            );
+        }
+
+        tvReaderAttribution.setText(attribution.toString());
+        tvReaderAttribution.setVisibility(
+                attribution.length() == 0 ? View.GONE : View.VISIBLE
+        );
+    }
+
+    private void appendAttributionLine(
+            StringBuilder builder,
+            String value
+    ) {
+        if (builder.length() > 0) {
+            builder.append("\n");
+        }
+
+        builder.append(value);
+    }
+
+    private boolean hasText(String value) {
+        return value != null && !value.trim().isEmpty();
     }
 
     private void setupButtonAppearance() {
+        ColorStateList tint = ColorStateList.valueOf(primaryColor);
 
-        ColorStateList buttonTint =
-                ColorStateList.valueOf(
-                        PRIMARY_COLOR
-                );
+        btnPreviousChapter.setBackgroundTintList(tint);
+        btnNextChapter.setBackgroundTintList(tint);
 
-        btnPreviousChapter.setBackgroundTintList(
-                buttonTint
-        );
+        btnPreviousChapter.setTextColor(BUTTON_TEXT_COLOR);
+        btnNextChapter.setTextColor(BUTTON_TEXT_COLOR);
 
-        btnNextChapter.setBackgroundTintList(
-                buttonTint
-        );
-
-        btnPreviousChapter.setTextColor(
-                BUTTON_TEXT_COLOR
-        );
-
-        btnNextChapter.setTextColor(
-                BUTTON_TEXT_COLOR
-        );
-
-        setButtonState(
-                btnPreviousChapter,
-                false
-        );
-
-        setButtonState(
-                btnNextChapter,
-                false
-        );
+        setButtonState(btnPreviousChapter, false);
+        setButtonState(btnNextChapter, false);
     }
 
     private void setupListeners(View view) {
-
-        // Quay lại màn hình trước và lưu vị trí đang đọc.
         btnBack.setOnClickListener(v -> {
-
             saveCurrentReadingState();
 
             NavController navController =
@@ -303,815 +332,810 @@ public class ReaderFragment extends Fragment {
             navController.navigateUp();
         });
 
-        // Mở danh sách chương khi nhấn nút tương ứng.
-        btnChapterList.setOnClickListener(
-                v -> showChapterList()
-        );
+        btnChapterList.setOnClickListener(v -> showChapterList());
 
-        // Chuyển về chương trước nếu vẫn còn chương để chuyển.
-        btnPreviousChapter.setOnClickListener(v -> {
-
-            if (!canGoPrevious) {
-                return;
+        btnReaderAi.setOnClickListener(v -> {
+            if (currentStoryId == null || currentStoryId.trim().isEmpty()) return;
+            saveCurrentReadingState();
+            Bundle arguments = new Bundle();
+            arguments.putString("storyId", currentStoryId);
+            arguments.putString("storyTitle", currentStoryTitle);
+            ChapterEntity currentChapter = readerViewModel.getCurrentChapter().getValue();
+            if (currentChapter != null) {
+                arguments.putString("chapterId", currentChapter.getChapterId());
             }
+            Navigation.findNavController(v).navigate(
+                    R.id.action_readerFragment_to_aiFragment,
+                    arguments
+            );
+        });
 
-            ChapterEntity currentChapter =
-                    readerViewModel
-                            .getCurrentChapter()
-                            .getValue();
-
-            if (currentChapter == null) {
+        btnPreviousChapter.setOnClickListener(v -> {
+            if (!canGoPrevious || !progressLoaded) {
                 return;
             }
 
             saveCurrentReadingState();
-
             readerViewModel.previousChapter();
         });
 
-        // Chuyển sang chương tiếp theo.
         btnNextChapter.setOnClickListener(v -> {
-
-            if (!canGoNext) {
-                return;
-            }
-
-            ChapterEntity currentChapter =
-                    readerViewModel
-                            .getCurrentChapter()
-                            .getValue();
-
-            if (currentChapter == null) {
+            if (!canGoNext || !progressLoaded) {
                 return;
             }
 
             saveCurrentReadingState();
-
             readerViewModel.nextChapter();
         });
 
-        // Mở phần cài đặt giao diện đọc truyện.
-        btnReaderSettings.setOnClickListener(
-                v -> showReaderSettings()
-        );
+        btnReaderSettings.setOnClickListener(v -> showReaderSettings());
 
-        // Cập nhật tiến độ mỗi khi người đọc cuộn nội dung.
+        btnReaderRetry.setOnClickListener(v -> {
+            progressLoadRequested = false;
+            progressLoaded = false;
+            chaptersLoaded = false;
+            lastSavedPosition = -1;
+            lastSavedProgress = -1;
+
+            showLoadingState();
+            readerViewModel.retryLoadChapters();
+        });
+
         scrollReader.setOnScrollChangeListener(
-                (v,
-                 scrollX,
-                 scrollY,
-                 oldScrollX,
-                 oldScrollY) -> {
-
-                    if (isRestoringScroll) {
-
-                        updateReadingProgress();
-
-                        return;
-                    }
-
+                (v, scrollX, scrollY, oldScrollX, oldScrollY) -> {
                     updateReadingProgress();
 
-                    saveProgressIfNeeded();
+                    if (!isRestoringScroll) {
+                        saveProgressIfNeeded();
+                    }
                 }
         );
     }
 
-    private void showChapterList() {
+    private void observeViewModel() {
+        readerViewModel.getLoading().observe(
+                getViewLifecycleOwner(),
+                isLoading -> {
+                    if (isLoading == null) {
+                        return;
+                    }
 
-        View bottomSheetView =
-                getLayoutInflater().inflate(
-                        R.layout.bottom_sheet_chapter_list,
-                        null
-                );
-
-        BottomSheetDialog dialog =
-                new BottomSheetDialog(
-                        requireContext()
-                );
-
-        dialog.setContentView(
-                bottomSheetView
+                    if (isLoading) {
+                        showLoadingState();
+                    } else {
+                        readerLoadingContainer.setVisibility(View.GONE);
+                    }
+                }
         );
 
-        RecyclerView recyclerView =
-                bottomSheetView.findViewById(
-                        R.id.rv_chapter_list
-                );
+        readerViewModel.getEmptyState().observe(
+                getViewLifecycleOwner(),
+                isEmpty -> {
+                    if (isEmpty == null || !isEmpty) {
+                        return;
+                    }
 
-        recyclerView.setLayoutManager(
-                new LinearLayoutManager(
-                        requireContext()
-                )
+                    chaptersLoaded = false;
+                    progressLoaded = false;
+
+                    updateChapterButtons(null);
+                    tvChapterProgress.setText("0 / 0");
+
+                    showReaderState(
+                            "Truyện này hiện chưa có chương nào được lưu. "
+                                    + "Bạn có thể thử tải lại hoặc quay về trang thông tin truyện.",
+                            true
+                    );
+                }
         );
 
-        // Xử lý khi người đọc chọn một chương trong danh sách.
-        ChapterAdapter adapter =
-                new ChapterAdapter(chapter -> {
+        readerViewModel.getChapterError().observe(
+                getViewLifecycleOwner(),
+                message -> {
+                    if (!hasText(message)) {
+                        return;
+                    }
 
+                    chaptersLoaded = false;
+                    progressLoaded = false;
+
+                    updateChapterButtons(null);
+
+                    showReaderState(
+                            "Không thể tải nội dung truyện.\n" + message,
+                            true
+                    );
+                }
+        );
+
+        readerViewModel.getChapters().observe(
+                getViewLifecycleOwner(),
+                chapters -> {
+                    if (chapters == null || chapters.isEmpty()) {
+                        chaptersLoaded = false;
+                        updateChapterButtons(null);
+                        tvChapterProgress.setText("0 / 0");
+                        return;
+                    }
+
+                    chaptersLoaded = true;
+
+                    if (!progressLoadRequested) {
+                        progressLoadRequested = true;
+                        progressLoaded = false;
+
+                        readerViewModel.loadProgress(
+                                currentUserId,
+                                currentStoryId
+                        );
+                    }
+
+                    updateChapterButtons(chapters);
+                }
+        );
+
+        readerViewModel.getCurrentChapter().observe(
+                getViewLifecycleOwner(),
+                chapter -> {
                     if (chapter == null) {
                         return;
                     }
 
-                    // Lưu vị trí của chương đang đọc trước khi chuyển.
-                    saveCurrentReadingState();
+                    displayChapter(chapter);
+                    updateChapterProgress();
+                }
+        );
 
-                    readerViewModel.selectChapter(
-                            chapter
+        readerViewModel.getProgressLoading().observe(
+                getViewLifecycleOwner(),
+                isLoading -> {
+                    if (isLoading == null || isLoading) {
+                        return;
+                    }
+
+                    if (!chaptersLoaded || progressLoaded) {
+                        return;
+                    }
+
+                    List<ChapterEntity> chapters =
+                            readerViewModel.getChapters().getValue();
+
+                    if (chapters == null || chapters.isEmpty()) {
+                        return;
+                    }
+
+                    progressLoaded = true;
+
+                    // Ưu tiên chương được chọn từ màn hình Chi tiết truyện.
+                    if (!requestedChapterHandled
+                            && hasText(requestedChapterId)) {
+
+                        requestedChapterHandled = true;
+
+                        ChapterEntity requestedChapter =
+                                findChapterById(
+                                        chapters,
+                                        requestedChapterId
+                                );
+
+                        if (requestedChapter != null) {
+                            pendingScrollPosition = 0;
+                            shouldRestoreScroll = false;
+
+                            readerViewModel.selectChapter(
+                                    requestedChapter
+                            );
+
+                            return;
+                        }
+                    }
+
+                    // Nếu không được chỉ định chương cụ thể,
+                    // tiếp tục khôi phục tiến độ đọc đã lưu.
+                    ReadingProgressEntity savedProgress =
+                            readerViewModel.getReadingProgress().getValue();
+
+                    if (savedProgress == null) {
+                        pendingScrollPosition = 0;
+                        shouldRestoreScroll = false;
+
+                        readerViewModel.selectChapter(chapters.get(0));
+                        return;
+                    }
+
+                    ChapterEntity savedChapter = findChapterById(
+                            chapters,
+                            savedProgress.getChapterId()
                     );
 
-                    dialog.dismiss();
-                });
-
-        recyclerView.setAdapter(
-                adapter
-        );
-
-        // Lấy danh sách chương đã được tải từ ViewModel.
-        List<ChapterEntity> chapters =
-                readerViewModel
-                        .getChapters()
-                        .getValue();
-
-        adapter.setChapters(
-                chapters
-        );
-
-        // Đánh dấu chương hiện tại trong danh sách.
-        ChapterEntity currentChapter =
-                readerViewModel
-                        .getCurrentChapter()
-                        .getValue();
-
-        if (currentChapter != null) {
-
-            adapter.setCurrentChapter(
-                    currentChapter.getChapterId()
-            );
-        }
-
-        if (chapters == null ||
-                chapters.isEmpty()) {
-
-            android.widget.Toast.makeText(
-                    requireContext(),
-                    "Chưa có chương nào để hiển thị",
-                    android.widget.Toast.LENGTH_SHORT
-            ).show();
-        }
-
-        dialog.show();
-    }
-
-    private void showReaderSettings() {
-
-        View bottomSheetView =
-                getLayoutInflater()
-                        .inflate(
-                                R.layout.bottom_sheet_reader_settings,
-                                null
+                    if (savedChapter != null) {
+                        pendingScrollPosition = Math.max(
+                                0,
+                                savedProgress.getLastPosition()
                         );
 
-        BottomSheetDialog bottomSheetDialog =
-                new BottomSheetDialog(
-                        requireContext()
-                );
-
-        bottomSheetDialog.setContentView(
-                bottomSheetView
-        );
-
-        // Các lựa chọn cỡ chữ.
-        RadioGroup rgFontSize =
-                bottomSheetView.findViewById(
-                        R.id.rg_font_size
-                );
-
-        RadioButton rbFontSmall =
-                bottomSheetView.findViewById(
-                        R.id.rb_font_small
-                );
-
-        RadioButton rbFontMedium =
-                bottomSheetView.findViewById(
-                        R.id.rb_font_medium
-                );
-
-        RadioButton rbFontLarge =
-                bottomSheetView.findViewById(
-                        R.id.rb_font_large
-                );
-
-        // Các lựa chọn màu nền.
-        RadioGroup rgBackground =
-                bottomSheetView.findViewById(
-                        R.id.rg_reader_background
-                );
-
-        RadioButton rbBgLight =
-                bottomSheetView.findViewById(
-                        R.id.rb_bg_light
-                );
-
-        RadioButton rbBgCream =
-                bottomSheetView.findViewById(
-                        R.id.rb_bg_cream
-                );
-
-        RadioButton rbBgDark =
-                bottomSheetView.findViewById(
-                        R.id.rb_bg_dark
-                );
-
-        // Hiển thị lại cỡ chữ đã chọn ở lần đọc trước.
-        if (currentFontSize ==
-                FONT_SIZE_SMALL) {
-
-            rbFontSmall.setChecked(true);
-
-        } else if (
-                currentFontSize ==
-                        FONT_SIZE_LARGE
-        ) {
-
-            rbFontLarge.setChecked(true);
-
-        } else {
-
-            rbFontMedium.setChecked(true);
-        }
-
-        // Hiển thị lại màu nền đã chọn.
-        switch (currentBackground) {
-
-            case "light":
-
-                rbBgLight.setChecked(true);
-
-                break;
-
-            case "dark":
-
-                rbBgDark.setChecked(true);
-
-                break;
-
-            default:
-
-                rbBgCream.setChecked(true);
-
-                break;
-        }
-
-        // Thay đổi cỡ chữ ngay khi người đọc chọn.
-        rgFontSize.setOnCheckedChangeListener(
-                (group, checkedId) -> {
-
-                    if (checkedId ==
-                            R.id.rb_font_small) {
-
-                        currentFontSize =
-                                FONT_SIZE_SMALL;
-
-                    } else if (
-                            checkedId ==
-                                    R.id.rb_font_large
-                    ) {
-
-                        currentFontSize =
-                                FONT_SIZE_LARGE;
-
+                        shouldRestoreScroll = true;
+                        readerViewModel.selectChapter(savedChapter);
                     } else {
+                        pendingScrollPosition = 0;
+                        shouldRestoreScroll = false;
 
-                        currentFontSize =
-                                FONT_SIZE_MEDIUM;
+                        readerViewModel.selectChapter(chapters.get(0));
                     }
-
-                    applyReaderSettings();
-
-                    saveReaderSettings();
                 }
         );
 
-        // Thay đổi màu nền theo lựa chọn của người đọc.
-        rgBackground.setOnCheckedChangeListener(
-                (group, checkedId) -> {
-
-                    if (checkedId ==
-                            R.id.rb_bg_light) {
-
-                        currentBackground =
-                                "light";
-
-                    } else if (
-                            checkedId ==
-                                    R.id.rb_bg_dark
-                    ) {
-
-                        currentBackground =
-                                "dark";
-
-                    } else {
-
-                        currentBackground =
-                                "cream";
+        readerViewModel.getError().observe(
+                getViewLifecycleOwner(),
+                message -> {
+                    if (!hasText(message)) {
+                        return;
                     }
 
-                    applyReaderSettings();
-
-                    saveReaderSettings();
+                    if (chaptersLoaded) {
+                        Toast.makeText(
+                                requireContext(),
+                                message,
+                                Toast.LENGTH_SHORT
+                        ).show();
+                    }
                 }
         );
-
-        bottomSheetDialog.show();
     }
 
-    private void applyReaderSettings() {
-
-        tvChapterContent.setTextSize(
-                currentFontSize
-        );
-
-        int backgroundColor;
-
-        int textColor;
-
-        switch (currentBackground) {
-
-            case "light":
-
-                backgroundColor =
-                        READER_BG_LIGHT;
-
-                textColor =
-                        READER_TEXT_LIGHT;
-
-                break;
-
-            case "dark":
-
-                backgroundColor =
-                        READER_BG_DARK;
-
-                textColor =
-                        READER_TEXT_DARK;
-
-                break;
-
-            default:
-
-                backgroundColor =
-                        READER_BG_CREAM;
-
-                textColor =
-                        READER_TEXT_LIGHT;
-
-                break;
-        }
-
-        requireView().setBackgroundColor(
-                backgroundColor
-        );
-
-        scrollReader.setBackgroundColor(
-                backgroundColor
-        );
-
-        tvChapterContent.setTextColor(
-                textColor
-        );
-    }
-
-    // Lưu cỡ chữ và màu nền để lần sau không phải chọn lại.
-    private void saveReaderSettings() {
-
-        if (readerPreferences == null) {
-            return;
-        }
-
-        readerPreferences
-                .edit()
-                .putFloat(
-                        KEY_FONT_SIZE,
-                        currentFontSize
-                )
-                .putString(
-                        KEY_BACKGROUND,
-                        currentBackground
-                )
-                .apply();
-    }
-
-    // Đọc lại cài đặt đã lưu trên thiết bị.
-    private void loadReaderSettings() {
-
-        if (readerPreferences == null) {
-            return;
-        }
-
-        currentFontSize =
-                readerPreferences.getFloat(
-                        KEY_FONT_SIZE,
-                        FONT_SIZE_MEDIUM
-                );
-
-        currentBackground =
-                readerPreferences.getString(
-                        KEY_BACKGROUND,
-                        "cream"
-                );
-
-        if (tvChapterContent != null) {
-
-            applyReaderSettings();
-        }
-    }
-
-    private void observeViewModel() {
-
-        // Theo dõi danh sách chương sau khi tải dữ liệu.
-        readerViewModel
-                .getChapters()
-                .observe(
-                        getViewLifecycleOwner(),
-                        chapters -> {
-
-                            if (chapters == null ||
-                                    chapters.isEmpty()) {
-
-                                chaptersLoaded = false;
-
-                                updateChapterButtons(null);
-
-                                return;
-                            }
-
-                            chaptersLoaded = true;
-
-                            updateChapterProgress();
-
-                            // Chỉ tải tiến độ đọc một lần khi đã có danh sách chương.
-                            if (!progressLoadRequested) {
-
-                                progressLoadRequested = true;
-
-                                readerViewModel.loadProgress(
-                                        DEMO_USER_ID,
-                                        DEMO_STORY_ID
-                                );
-                            }
-
-                            if (progressLoaded &&
-                                    readerViewModel
-                                            .getCurrentChapter()
-                                            .getValue() == null) {
-
-                                readerViewModel.selectChapter(
-                                        chapters.get(0)
-                                );
-                            }
-                        }
-                );
-
-        // Hiển thị nội dung khi chương hiện tại thay đổi.
-        readerViewModel
-                .getCurrentChapter()
-                .observe(
-                        getViewLifecycleOwner(),
-                        this::displayChapter
-                );
-
-        // Kiểm tra tiến độ cũ để khôi phục vị trí đọc.
-        readerViewModel
-                .getReadingProgress()
-                .observe(
-                        getViewLifecycleOwner(),
-                        progress -> {
-
-                            if (progressLoaded) {
-                                return;
-                            }
-
-                            if (!chaptersLoaded) {
-                                return;
-                            }
-
-                            progressLoaded = true;
-
-                            List<ChapterEntity> chapters =
-                                    readerViewModel
-                                            .getChapters()
-                                            .getValue();
-
-                            if (chapters == null ||
-                                    chapters.isEmpty()) {
-
-                                return;
-                            }
-
-                            // Nếu chưa có tiến độ thì bắt đầu từ chương đầu tiên.
-                            if (progress == null) {
-
-                                pendingScrollPosition = 0;
-
-                                shouldRestoreScroll = false;
-
-                                readerViewModel.selectChapter(
-                                        chapters.get(0)
-                                );
-
-                                return;
-                            }
-
-                            // Lấy lại vị trí đọc đã lưu trước đó.
-                            pendingScrollPosition =
-                                    Math.max(
-                                            0,
-                                            progress.getLastPosition()
-                                    );
-
-                            shouldRestoreScroll = true;
-
-                            String savedChapterId =
-                                    progress.getChapterId();
-
-                            ChapterEntity savedChapter = null;
-
-                            for (ChapterEntity chapter : chapters) {
-
-                                if (chapter != null &&
-                                        chapter.getChapterId() != null &&
-                                        chapter.getChapterId().equals(
-                                                savedChapterId
-                                        )) {
-
-                                    savedChapter = chapter;
-
-                                    break;
-                                }
-                            }
-
-                            // Nếu chương đã lưu vẫn còn thì mở lại chương đó.
-                            if (savedChapter != null) {
-
-                                readerViewModel.selectChapter(
-                                        savedChapter
-                                );
-
-                            } else {
-
-                                // Nếu không tìm thấy chương cũ thì quay về chương đầu.
-                                pendingScrollPosition = 0;
-
-                                shouldRestoreScroll = false;
-
-                                readerViewModel.selectChapter(
-                                        chapters.get(0)
-                                );
-                            }
-                        }
-                );
-
-        // Hiện tại chưa có giao diện loading riêng cho màn hình đọc.
-        readerViewModel
-                .getLoading()
-                .observe(
-                        getViewLifecycleOwner(),
-                        isLoading -> {
-
-                            if (isLoading == null) {
-                                return;
-                            }
-
-                            /*
-                             * Chưa xử lý Loading UI ở đây.
-                             *
-                             * progressReading là thanh
-                             * tiến độ đọc, không phải loading.
-                             */
-                        }
-                );
-
-        // Thông báo khi quá trình tải hoặc xử lý dữ liệu gặp lỗi.
-        readerViewModel
-                .getError()
-                .observe(
-                        getViewLifecycleOwner(),
-                        message -> {
-
-                            if (message != null &&
-                                    !message.isEmpty()) {
-
-                                android.widget.Toast.makeText(
-                                        requireContext(),
-                                        message,
-                                        android.widget.Toast.LENGTH_SHORT
-                                ).show();
-                            }
-                        }
-                );
-    }
-
-    private void displayChapter(
-            ChapterEntity chapter
+    private ChapterEntity findChapterById(
+            List<ChapterEntity> chapters,
+            String chapterId
     ) {
+        if (chapters == null || chapterId == null) {
+            return null;
+        }
 
+        for (ChapterEntity chapter : chapters) {
+            if (chapter != null
+                    && chapterId.equals(chapter.getChapterId())) {
+                return chapter;
+            }
+        }
+
+        return null;
+    }
+
+    private void showLoadingState() {
+        readerStateContainer.setVisibility(View.GONE);
+        readerLoadingContainer.setVisibility(View.VISIBLE);
+        scrollReader.setVisibility(View.GONE);
+
+        btnReaderRetry.setEnabled(false);
+
+        canGoPrevious = false;
+        canGoNext = false;
+
+        updateChapterButtons(null);
+    }
+
+    private void showReaderState(
+            String message,
+            boolean showRetry
+    ) {
+        readerLoadingContainer.setVisibility(View.GONE);
+        scrollReader.setVisibility(View.GONE);
+        readerStateContainer.setVisibility(View.VISIBLE);
+
+        tvReaderStateMessage.setText(message);
+
+        btnReaderRetry.setVisibility(
+                showRetry ? View.VISIBLE : View.GONE
+        );
+
+        btnReaderRetry.setEnabled(showRetry);
+
+        updateChapterButtons(null);
+    }
+
+    private void showReaderContent() {
+        readerLoadingContainer.setVisibility(View.GONE);
+        readerStateContainer.setVisibility(View.GONE);
+        scrollReader.setVisibility(View.VISIBLE);
+    }
+
+    private void displayChapter(ChapterEntity chapter) {
         if (chapter == null) {
             return;
         }
 
+        lastSavedPosition = -1;
         lastSavedProgress = -1;
 
-        // Cập nhật thông tin chương đang được chọn.
-        tvReaderTitle.setText(
-                "Đang đọc truyện"
-        );
+        showReaderContent();
+
+        tvReaderTitle.setText(currentStoryTitle);
 
         tvChapterNumber.setText(
-                "CHƯƠNG " +
-                        chapter.getChapterNumber()
+                "CHƯƠNG " + chapter.getChapterNumber()
         );
 
         tvChapterTitle.setText(
-                chapter.getTitle()
+                chapter.getTitle() != null
+                        ? chapter.getTitle()
+                        : ""
         );
 
-        tvChapterContent.setText(
-                chapter.getContent()
-        );
+        String content = chapter.getContent();
+
+        if (content == null || content.trim().isEmpty()) {
+            tvChapterContent.setText(
+                    "Chương này hiện chưa có nội dung được lưu. "
+                            + "Hãy kiểm tra nguồn truyện hoặc kết nối Internet."
+            );
+        } else {
+            tvChapterContent.setText(content);
+        }
 
         applyReaderSettings();
-
         updateChapterProgress();
-
-        // Ghi nhận chương vừa mở vào lịch sử đọc.
         saveHistoryIfNeeded(chapter);
 
-        // Đưa nội dung về vị trí đã lưu hoặc về đầu chương mới.
         scrollReader.post(() -> {
+            if (!isAdded() || scrollReader == null) {
+                return;
+            }
 
             isRestoringScroll = true;
 
             if (shouldRestoreScroll) {
+                int contentHeight = 0;
 
-                int contentHeight =
-                        scrollReader
-                                .getChildAt(0)
-                                .getHeight();
+                if (scrollReader.getChildCount() > 0) {
+                    contentHeight = scrollReader.getChildAt(0).getHeight();
+                }
 
-                int visibleHeight =
-                        scrollReader.getHeight();
-
-                int maxScroll =
-                        Math.max(
-                                0,
-                                contentHeight - visibleHeight
-                        );
-
-                int safePosition =
-                        Math.max(
-                                0,
-                                Math.min(
-                                        pendingScrollPosition,
-                                        maxScroll
-                                )
-                        );
-
-                scrollReader.scrollTo(
+                int maxScroll = Math.max(
                         0,
-                        safePosition
+                        contentHeight - scrollReader.getHeight()
                 );
 
+                int safePosition = Math.min(
+                        pendingScrollPosition,
+                        maxScroll
+                );
+
+                scrollReader.scrollTo(0, Math.max(0, safePosition));
+
                 shouldRestoreScroll = false;
-
             } else {
-
                 scrollReader.scrollTo(0, 0);
             }
 
             updateReadingProgress();
 
+            lastSavedPosition = scrollReader.getScrollY();
+            lastSavedProgress = calculateReadingProgress();
+
             isRestoringScroll = false;
         });
     }
 
-    // Cập nhật trạng thái hai nút chuyển chương.
-    private void updateChapterButtons(
-            List<ChapterEntity> chapters
-    ) {
+    private void showChapterList() {
+        if (readerViewModel == null) {
+            return;
+        }
 
-        if (chapters == null ||
-                chapters.isEmpty()) {
+        List<ChapterEntity> chapters =
+                readerViewModel.getChapters().getValue();
 
+        if (chapters == null || chapters.isEmpty()) {
+            Toast.makeText(
+                    requireContext(),
+                    "Chưa có chương nào để hiển thị",
+                    Toast.LENGTH_SHORT
+            ).show();
+            return;
+        }
+
+        View sheetView = getLayoutInflater().inflate(
+                R.layout.bottom_sheet_chapter_list,
+                null
+        );
+
+        BottomSheetDialog dialog =
+                new BottomSheetDialog(requireContext());
+
+        dialog.setContentView(sheetView);
+
+        RecyclerView recyclerView =
+                sheetView.findViewById(R.id.rv_chapter_list);
+
+        recyclerView.setLayoutManager(
+                new LinearLayoutManager(requireContext())
+        );
+
+        ChapterAdapter adapter = new ChapterAdapter(chapter -> {
+            if (chapter == null) {
+                return;
+            }
+
+            if (progressLoaded) {
+                saveCurrentReadingState();
+            }
+
+            shouldRestoreScroll = false;
+            pendingScrollPosition = 0;
+
+            readerViewModel.selectChapter(chapter);
+            dialog.dismiss();
+        });
+
+        recyclerView.setAdapter(adapter);
+        adapter.setChapters(chapters);
+
+        TextView subtitle = sheetView.findViewById(
+                R.id.tv_chapter_list_subtitle
+        );
+
+        if (subtitle != null) {
+            subtitle.setText(
+                    chapters.size()
+                            + " chương · Chọn chương bạn muốn tiếp tục đọc"
+            );
+        }
+
+        ChapterEntity currentChapter =
+                readerViewModel.getCurrentChapter().getValue();
+
+        if (currentChapter != null) {
+            adapter.setCurrentChapter(currentChapter.getChapterId());
+        }
+
+        dialog.setOnShowListener(ignored -> {
+            View sheet = dialog.findViewById(
+                    com.google.android.material.R.id.design_bottom_sheet
+            );
+
+            if (sheet != null) {
+                BottomSheetBehavior<View> behavior =
+                        BottomSheetBehavior.from(sheet);
+
+                behavior.setState(
+                        BottomSheetBehavior.STATE_EXPANDED
+                );
+
+                behavior.setSkipCollapsed(true);
+            }
+        });
+
+        dialog.show();
+    }
+
+    private void showReaderSettings() {
+        View sheetView = getLayoutInflater().inflate(
+                R.layout.bottom_sheet_reader_settings,
+                null
+        );
+
+        BottomSheetDialog dialog =
+                new BottomSheetDialog(requireContext());
+
+        dialog.setContentView(sheetView);
+
+        RadioGroup rgFontSize =
+                sheetView.findViewById(R.id.rg_font_size);
+
+        RadioButton rbFontSmall =
+                sheetView.findViewById(R.id.rb_font_small);
+
+        RadioButton rbFontMedium =
+                sheetView.findViewById(R.id.rb_font_medium);
+
+        RadioButton rbFontLarge =
+                sheetView.findViewById(R.id.rb_font_large);
+
+        RadioGroup rgBackground =
+                sheetView.findViewById(R.id.rg_reader_background);
+
+        RadioButton rbBgLight =
+                sheetView.findViewById(R.id.rb_bg_light);
+
+        RadioButton rbBgCream =
+                sheetView.findViewById(R.id.rb_bg_cream);
+
+        RadioButton rbBgDark =
+                sheetView.findViewById(R.id.rb_bg_dark);
+
+        RadioGroup rgLineSpacing =
+                sheetView.findViewById(R.id.rg_line_spacing);
+
+        RadioButton rbSpacingCompact =
+                sheetView.findViewById(R.id.rb_spacing_compact);
+
+        RadioButton rbSpacingNormal =
+                sheetView.findViewById(R.id.rb_spacing_normal);
+
+        RadioButton rbSpacingRelaxed =
+                sheetView.findViewById(R.id.rb_spacing_relaxed);
+
+        if (currentFontSize == FONT_SIZE_SMALL) {
+            rbFontSmall.setChecked(true);
+        } else if (currentFontSize == FONT_SIZE_LARGE) {
+            rbFontLarge.setChecked(true);
+        } else {
+            rbFontMedium.setChecked(true);
+        }
+
+        if (currentLineSpacingExtra <= LINE_SPACING_COMPACT) {
+            rbSpacingCompact.setChecked(true);
+        } else if (currentLineSpacingExtra >= LINE_SPACING_RELAXED) {
+            rbSpacingRelaxed.setChecked(true);
+        } else {
+            rbSpacingNormal.setChecked(true);
+        }
+
+        switch (currentBackground) {
+            case "light":
+                rbBgLight.setChecked(true);
+                break;
+
+            case "dark":
+                rbBgDark.setChecked(true);
+                break;
+
+            default:
+                rbBgCream.setChecked(true);
+                break;
+        }
+
+        rgFontSize.setOnCheckedChangeListener((group, checkedId) -> {
+            if (checkedId == R.id.rb_font_small) {
+                currentFontSize = FONT_SIZE_SMALL;
+            } else if (checkedId == R.id.rb_font_large) {
+                currentFontSize = FONT_SIZE_LARGE;
+            } else {
+                currentFontSize = FONT_SIZE_MEDIUM;
+            }
+
+            applyReaderSettings();
+            saveReaderSettings();
+        });
+
+        rgLineSpacing.setOnCheckedChangeListener((group, checkedId) -> {
+            if (checkedId == R.id.rb_spacing_compact) {
+                currentLineSpacingExtra = LINE_SPACING_COMPACT;
+            } else if (checkedId == R.id.rb_spacing_relaxed) {
+                currentLineSpacingExtra = LINE_SPACING_RELAXED;
+            } else {
+                currentLineSpacingExtra = LINE_SPACING_NORMAL;
+            }
+
+            applyReaderSettings();
+            saveReaderSettings();
+        });
+
+        rgBackground.setOnCheckedChangeListener((group, checkedId) -> {
+            if (checkedId == R.id.rb_bg_light) {
+                currentBackground = "light";
+            } else if (checkedId == R.id.rb_bg_dark) {
+                currentBackground = "dark";
+            } else {
+                currentBackground = "cream";
+            }
+
+            applyReaderSettings();
+            saveReaderSettings();
+        });
+
+        dialog.show();
+    }
+
+    private void applyReaderSettings() {
+        if (tvChapterContent == null
+                || scrollReader == null
+                || getView() == null) {
+            return;
+        }
+
+        tvChapterContent.setTextSize(currentFontSize);
+
+        tvChapterContent.setLineSpacing(
+                dp(currentLineSpacingExtra),
+                1.0f
+        );
+
+        int backgroundColor;
+        int textColor;
+        int chromeColor;
+        int headingColor;
+
+        switch (currentBackground) {
+            case "light":
+                backgroundColor = READER_BG_LIGHT;
+                textColor = READER_TEXT_LIGHT;
+                chromeColor = Color.WHITE;
+                headingColor = Color.parseColor("#202134");
+                break;
+
+            case "dark":
+                backgroundColor = READER_BG_DARK;
+                textColor = READER_TEXT_DARK;
+                chromeColor = Color.parseColor("#292A2D");
+                headingColor = Color.parseColor("#F1F1F1");
+                break;
+
+            default:
+                backgroundColor = READER_BG_CREAM;
+                textColor = READER_TEXT_LIGHT;
+                chromeColor = Color.parseColor("#FFFDF8");
+                headingColor = Color.parseColor("#202134");
+                break;
+        }
+
+        requireView().setBackgroundColor(backgroundColor);
+        scrollReader.setBackgroundColor(backgroundColor);
+        readerContentContainer.setBackgroundColor(backgroundColor);
+
+        tvChapterContent.setTextColor(textColor);
+        tvChapterTitle.setTextColor(headingColor);
+        tvReaderTitle.setTextColor(headingColor);
+
+        tvChapterProgress.setTextColor(
+                currentBackground.equals("dark")
+                        ? Color.parseColor("#C8C5D8")
+                        : Color.parseColor("#77758A")
+        );
+
+        if (tvReaderAttribution != null) {
+            tvReaderAttribution.setTextColor(
+                    currentBackground.equals("dark")
+                            ? Color.parseColor("#A7A5B3")
+                            : Color.parseColor("#77758A")
+            );
+
+            tvReaderAttribution.setLinkTextColor(primaryColor);
+        }
+
+        tvChapterNumber.setTextColor(primaryColor);
+
+        int iconColor = currentBackground.equals("dark")
+                ? Color.WHITE
+                : Color.parseColor("#34344A");
+
+        btnBack.setColorFilter(iconColor);
+        btnChapterList.setColorFilter(iconColor);
+        btnReaderSettings.setColorFilter(iconColor);
+
+        View header = requireView().findViewById(R.id.reader_header);
+        View bottomBar = requireView().findViewById(R.id.reader_bottom_bar);
+
+        if (header != null) {
+            header.setBackgroundColor(chromeColor);
+        }
+
+        if (bottomBar != null) {
+            bottomBar.setBackgroundColor(chromeColor);
+        }
+
+        View loadingBackground = readerLoadingContainer;
+        View stateBackground = readerStateContainer;
+
+        if (loadingBackground != null) {
+            loadingBackground.setBackgroundColor(backgroundColor);
+        }
+
+        if (stateBackground != null) {
+            stateBackground.setBackgroundColor(backgroundColor);
+        }
+    }
+
+    private float dp(float value) {
+        return value * getResources()
+                .getDisplayMetrics()
+                .density;
+    }
+
+    private void saveReaderSettings() {
+        if (readerPreferences == null) {
+            return;
+        }
+
+        readerPreferences.edit()
+                .putFloat(KEY_FONT_SIZE, currentFontSize)
+                .putFloat(KEY_LINE_SPACING, currentLineSpacingExtra)
+                .putString(KEY_BACKGROUND, currentBackground)
+                .apply();
+    }
+
+    private void loadReaderSettings() {
+        if (readerPreferences == null) {
+            return;
+        }
+
+        currentFontSize = readerPreferences.getFloat(
+                KEY_FONT_SIZE,
+                FONT_SIZE_MEDIUM
+        );
+
+        currentBackground = readerPreferences.getString(
+                KEY_BACKGROUND,
+                "cream"
+        );
+
+        currentLineSpacingExtra = readerPreferences.getFloat(
+                KEY_LINE_SPACING,
+                LINE_SPACING_NORMAL
+        );
+
+        applyReaderSettings();
+    }
+
+    private void updateChapterButtons(List<ChapterEntity> chapters) {
+        if (chapters == null || chapters.isEmpty()) {
             canGoPrevious = false;
-
             canGoNext = false;
 
             setButtonState(btnPreviousChapter, false);
-
             setButtonState(btnNextChapter, false);
-
             return;
         }
 
         ChapterEntity current =
-                readerViewModel
-                        .getCurrentChapter()
-                        .getValue();
+                readerViewModel.getCurrentChapter().getValue();
 
-        if (current == null ||
-                current.getChapterId() == null) {
-
+        if (current == null || current.getChapterId() == null) {
             canGoPrevious = false;
-
             canGoNext = false;
 
             setButtonState(btnPreviousChapter, false);
-
             setButtonState(btnNextChapter, false);
-
             return;
         }
 
-        int currentIndex =
-                findChapterIndex(
-                        chapters,
-                        current.getChapterId()
-                );
+        int index = findChapterIndex(
+                chapters,
+                current.getChapterId()
+        );
 
-        if (currentIndex < 0) {
-
+        if (index < 0) {
             canGoPrevious = false;
-
             canGoNext = false;
 
             setButtonState(btnPreviousChapter, false);
-
             setButtonState(btnNextChapter, false);
-
             return;
         }
 
-        canGoPrevious = currentIndex > 0;
+        canGoPrevious = index > 0;
+        canGoNext = index < chapters.size() - 1;
 
-        canGoNext =
-                currentIndex < chapters.size() - 1;
-
-        setButtonState(
-                btnPreviousChapter,
-                canGoPrevious
-        );
-
-        setButtonState(
-                btnNextChapter,
-                canGoNext
-        );
+        setButtonState(btnPreviousChapter, canGoPrevious);
+        setButtonState(btnNextChapter, canGoNext);
     }
 
-    private void setButtonState(
-            Button button,
-            boolean enabled
-    ) {
-
+    private void setButtonState(Button button, boolean enabled) {
         if (button == null) {
             return;
         }
 
         button.setBackgroundTintList(
-                ColorStateList.valueOf(PRIMARY_COLOR)
+                ColorStateList.valueOf(primaryColor)
         );
 
-        button.setTextColor(
-                BUTTON_TEXT_COLOR
-        );
-
+        button.setTextColor(BUTTON_TEXT_COLOR);
         button.setEnabled(enabled);
-
-        button.setAlpha(
-                enabled ? 1.0f : DISABLED_ALPHA
-        );
+        button.setAlpha(enabled ? 1.0f : DISABLED_ALPHA);
     }
 
-    // Tìm vị trí của chương trong danh sách.
     private int findChapterIndex(
             List<ChapterEntity> chapters,
             String chapterId
     ) {
-
-        if (chapters == null ||
-                chapterId == null) {
-
+        if (chapters == null || chapterId == null) {
             return -1;
         }
 
         for (int i = 0; i < chapters.size(); i++) {
-
             ChapterEntity chapter = chapters.get(i);
 
-            if (chapter != null &&
-                    chapter.getChapterId() != null &&
-                    chapterId.equals(chapter.getChapterId())) {
-
+            if (chapter != null
+                    && chapterId.equals(chapter.getChapterId())) {
                 return i;
             }
         }
@@ -1119,210 +1143,158 @@ public class ReaderFragment extends Fragment {
         return -1;
     }
 
-    // Hiển thị số thứ tự chương hiện tại trên tổng số chương.
     private void updateChapterProgress() {
-
         List<ChapterEntity> chapters =
-                readerViewModel
-                        .getChapters()
-                        .getValue();
+                readerViewModel.getChapters().getValue();
 
         ChapterEntity current =
-                readerViewModel
-                        .getCurrentChapter()
-                        .getValue();
+                readerViewModel.getCurrentChapter().getValue();
 
-        if (chapters == null ||
-                chapters.isEmpty() ||
-                current == null) {
-
+        if (chapters == null || chapters.isEmpty() || current == null) {
+            tvChapterProgress.setText("0 / 0");
             updateChapterButtons(chapters);
-
             return;
         }
 
-        int currentIndex =
-                findChapterIndex(
-                        chapters,
-                        current.getChapterId()
-                );
+        int index = findChapterIndex(
+                chapters,
+                current.getChapterId()
+        );
 
-        if (currentIndex < 0) {
-
+        if (index < 0) {
             updateChapterButtons(chapters);
-
             return;
         }
-
-        int currentNumber = currentIndex + 1;
-
-        int total = chapters.size();
 
         tvChapterProgress.setText(
-                currentNumber +
-                        " / " +
-                        total
+                (index + 1) + " / " + chapters.size()
         );
 
         updateChapterButtons(chapters);
     }
 
-    // Tính phần trăm nội dung đã đọc dựa trên vị trí cuộn.
     private int calculateReadingProgress() {
-
-        if (scrollReader.getChildCount() == 0) {
+        if (scrollReader == null || scrollReader.getChildCount() == 0) {
             return 0;
         }
 
         int contentHeight =
-                scrollReader
-                        .getChildAt(0)
-                        .getHeight();
+                scrollReader.getChildAt(0).getHeight();
 
-        int visibleHeight =
-                scrollReader.getHeight();
-
-        int maxScroll =
-                contentHeight - visibleHeight;
+        int visibleHeight = scrollReader.getHeight();
+        int maxScroll = contentHeight - visibleHeight;
 
         if (maxScroll <= 0) {
             return 100;
         }
 
-        int currentScroll =
-                scrollReader.getScrollY();
+        int currentScroll = scrollReader.getScrollY();
 
-        int progress =
-                (int) (
-                        currentScroll * 100f / maxScroll
-                );
-
-        return Math.max(
-                0,
-                Math.min(100, progress)
+        int progress = (int) (
+                currentScroll * 100f / maxScroll
         );
+
+        return Math.max(0, Math.min(100, progress));
     }
 
     private void updateReadingProgress() {
-
-        int progress =
-                calculateReadingProgress();
-
-        progressReading.setProgress(progress);
+        if (progressReading != null) {
+            progressReading.setProgress(calculateReadingProgress());
+        }
     }
 
-    // Chỉ lưu lại khi phần trăm tiến độ có thay đổi.
     private void saveProgressIfNeeded() {
-
-        if (isRestoringScroll) {
+        if (isRestoringScroll || !progressLoaded) {
             return;
         }
 
-        ChapterEntity currentChapter =
-                readerViewModel
-                        .getCurrentChapter()
-                        .getValue();
-
-        if (currentChapter == null) {
-            return;
-        }
-
-        int progress =
-                calculateReadingProgress();
-
-        if (progress == lastSavedProgress) {
-            return;
-        }
-
-        saveCurrentProgress(
-                currentChapter,
-                progress
-        );
-    }
-
-    // Lưu chương hiện tại cùng phần trăm và vị trí cuộn.
-    private void saveCurrentProgress(
-            ChapterEntity chapter,
-            int progressPercent
-    ) {
+        ChapterEntity chapter =
+                readerViewModel.getCurrentChapter().getValue();
 
         if (chapter == null) {
             return;
         }
 
-        int lastPosition =
-                scrollReader.getScrollY();
+        int currentPosition = scrollReader.getScrollY();
+        int currentPercent = calculateReadingProgress();
+
+        boolean positionChanged = lastSavedPosition < 0
+                || Math.abs(currentPosition - lastSavedPosition)
+                >= SAVE_POSITION_THRESHOLD;
+
+        boolean progressChanged = currentPercent != lastSavedProgress;
+
+        if (!positionChanged && !progressChanged) {
+            return;
+        }
+
+        saveCurrentProgress(chapter, currentPercent);
+    }
+
+    private void saveCurrentProgress(
+            ChapterEntity chapter,
+            int progressPercent
+    ) {
+        if (!progressLoaded
+                || chapter == null
+                || chapter.getChapterId() == null
+                || currentUserId == null
+                || currentStoryId == null
+                || scrollReader == null) {
+            return;
+        }
+
+        int position = scrollReader.getScrollY();
 
         ReadingProgressEntity progress =
                 new ReadingProgressEntity();
 
         progress.setProgressId(
-                DEMO_USER_ID +
-                        "_" +
-                        DEMO_STORY_ID
+                currentUserId + "_" + currentStoryId
         );
 
-        progress.setUserId(DEMO_USER_ID);
+        progress.setUserId(currentUserId);
+        progress.setStoryId(currentStoryId);
+        progress.setChapterId(chapter.getChapterId());
+        progress.setProgressPercent(progressPercent);
+        progress.setLastPosition(position);
+        progress.setLastReadAt(System.currentTimeMillis());
 
-        progress.setStoryId(DEMO_STORY_ID);
-
-        progress.setChapterId(
-                chapter.getChapterId()
-        );
-
-        progress.setProgressPercent(
-                progressPercent
-        );
-
-        progress.setLastPosition(
-                lastPosition
-        );
-
-        progress.setLastReadAt(
-                System.currentTimeMillis()
-        );
-
+        lastSavedPosition = position;
         lastSavedProgress = progressPercent;
 
         readerViewModel.saveProgress(progress);
     }
 
-    // Lưu trạng thái hiện tại trước khi rời màn hình đọc.
     private void saveCurrentReadingState() {
-
-        ChapterEntity currentChapter =
-                readerViewModel
-                        .getCurrentChapter()
-                        .getValue();
-
-        if (currentChapter == null) {
+        if (readerViewModel == null
+                || scrollReader == null
+                || !progressLoaded) {
             return;
         }
 
-        int progress =
-                calculateReadingProgress();
-
-        saveCurrentProgress(
-                currentChapter,
-                progress
-        );
-    }
-
-    // Lưu lịch sử khi người đọc mở một chương mới.
-    private void saveHistoryIfNeeded(
-            ChapterEntity chapter
-    ) {
+        ChapterEntity chapter =
+                readerViewModel.getCurrentChapter().getValue();
 
         if (chapter == null) {
             return;
         }
 
-        String chapterId =
-                chapter.getChapterId();
+        saveCurrentProgress(
+                chapter,
+                calculateReadingProgress()
+        );
+    }
 
-        if (chapterId == null) {
+    private void saveHistoryIfNeeded(ChapterEntity chapter) {
+        if (chapter == null
+                || chapter.getChapterId() == null
+                || currentUserId == null
+                || currentStoryId == null) {
             return;
         }
+
+        String chapterId = chapter.getChapterId();
 
         if (chapterId.equals(lastHistoryChapterId)) {
             return;
@@ -1333,29 +1305,18 @@ public class ReaderFragment extends Fragment {
         ReadingHistoryEntity history =
                 new ReadingHistoryEntity();
 
-        history.setHistoryId(
-                UUID.randomUUID().toString()
-        );
-
-        history.setUserId(DEMO_USER_ID);
-
-        history.setStoryId(DEMO_STORY_ID);
-
+        history.setHistoryId(UUID.randomUUID().toString());
+        history.setUserId(currentUserId);
+        history.setStoryId(currentStoryId);
         history.setChapterId(chapterId);
-
-        history.setReadAt(
-                System.currentTimeMillis()
-        );
+        history.setReadAt(System.currentTimeMillis());
 
         readerViewModel.saveHistory(history);
     }
 
     @Override
     public void onPause() {
-
-        // Lưu tiến độ trước khi màn hình tạm dừng.
         saveCurrentReadingState();
-
         super.onPause();
     }
 }

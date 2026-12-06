@@ -38,6 +38,7 @@ public class StoryEntity {
     private long previewChapterCount;
 
     private String source;
+    private String dataSource;
     private String sourceUrl;
     private String license;
 
@@ -213,6 +214,14 @@ public class StoryEntity {
 
     public String getSourceUrl() {
         return sourceUrl;
+    }
+
+    public String getDataSource() {
+        return dataSource;
+    }
+
+    public void setDataSource(String dataSource) {
+        this.dataSource = dataSource;
     }
 
     public void setSourceUrl(String sourceUrl) {

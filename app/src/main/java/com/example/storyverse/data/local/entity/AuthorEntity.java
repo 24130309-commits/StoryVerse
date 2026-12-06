@@ -1,4 +1,3 @@
-
 package com.example.storyverse.data.local.entity;
 
 import androidx.annotation.NonNull;
@@ -17,11 +16,9 @@ public class AuthorEntity {
     private String avatarUrl;
     private String bio;
 
-    // Constructor dành cho Room
     public AuthorEntity() {
     }
 
-    // Constructor sử dụng trong Java
     @Ignore
     public AuthorEntity(
             @NonNull String authorId,

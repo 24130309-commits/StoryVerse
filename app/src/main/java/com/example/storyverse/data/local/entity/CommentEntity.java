@@ -4,16 +4,11 @@ package com.example.storyverse.data.local.entity;
 import androidx.annotation.NonNull;
 import androidx.room.Entity;
 import androidx.room.Ignore;
-import androidx.room.Index;
 import androidx.room.PrimaryKey;
 
 @Entity(
         tableName = "comments",
         indices = {
-                @Index(value = {"userId"}),
-                @Index(value = {"storyId"}),
-                @Index(value = {"chapterId"}),
-                @Index(value = {"parentCommentId"})
         }
 )
 public class CommentEntity {
@@ -23,12 +18,12 @@ public class CommentEntity {
     private String commentId;
 
     private String userId;
+    private String userName;
     private String storyId;
     private String chapterId;
 
     private String content;
 
-    // Null nếu đây là bình luận gốc
     private String parentCommentId;
 
     private long likeCount;
@@ -38,11 +33,9 @@ public class CommentEntity {
     private long createdAt;
     private long updatedAt;
 
-    // Constructor dành cho Room
     public CommentEntity() {
     }
 
-    // Constructor sử dụng trong Java
     @Ignore
     public CommentEntity(
             @NonNull String commentId,
@@ -83,6 +76,14 @@ public class CommentEntity {
 
     public void setUserId(String userId) {
         this.userId = userId;
+    }
+
+    public String getUserName() {
+        return userName;
+    }
+
+    public void setUserName(String userName) {
+        this.userName = userName;
     }
 
     public String getStoryId() {

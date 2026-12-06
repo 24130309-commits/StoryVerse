@@ -1,24 +1,18 @@
 
-import java.util.Properties
-
 plugins {
     alias(libs.plugins.android.application)
+    alias(libs.plugins.google.services)
 }
-
-val localProperties = Properties()
-val localPropertiesFile = rootProject.file("local.properties")
-
-if (localPropertiesFile.exists()) {
-    localProperties.load(localPropertiesFile.inputStream())
-}
-
-val booksApiKey = localProperties.getProperty("BOOKS_API_KEY", "")
 
 android {
     namespace = "com.example.storyverse"
 
     compileSdk {
         version = release(37)
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     defaultConfig {
@@ -30,16 +24,32 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        // Google Books API Key
         buildConfigField(
             "String",
             "BOOKS_API_KEY",
-            "\"$booksApiKey\""
+            "\"\""
         )
-
+        buildConfigField(
+            "String",
+            "STORY_API_BASE_URL",
+            "\"\""
+        )
+        buildConfigField(
+            "String",
+            "STORYVERSE_AI_LOCAL_URL",
+            "\"\""
+        )
     }
 
     buildTypes {
+        debug {
+            // Android Emulator reaches a loopback development server on the host via 10.0.2.2.
+            buildConfigField(
+                "String",
+                "STORYVERSE_AI_LOCAL_URL",
+                "\"http://10.0.2.2:8787/v1/chat\""
+            )
+        }
         release {
             optimization {
                 enable = false
@@ -51,53 +61,51 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
-
-    // Bật BuildConfig
-    buildFeatures {
-        buildConfig = true
-    }
 }
 
 dependencies {
+    // Android UI
     implementation(libs.activity.ktx)
     implementation(libs.appcompat)
     implementation(libs.constraintlayout)
-
-    implementation("androidx.navigation:navigation-fragment:2.8.9")
-    implementation("androidx.navigation:navigation-ui:2.8.9")
-
     implementation(libs.material)
+    implementation(libs.recyclerview)
 
-    testImplementation(libs.junit)
-    androidTestImplementation(libs.espresso.core)
-    androidTestImplementation(libs.ext.junit)
+    // Navigation
+    implementation(libs.navigation.fragment)
+    implementation(libs.navigation.ui)
 
-    // 1. FIREBASE
+    // Lifecycle và ViewModel
+    implementation("androidx.lifecycle:lifecycle-viewmodel:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-livedata:2.8.7")
+
+    // Room Database - SQLite
+    implementation(libs.room.runtime)
+    annotationProcessor(libs.room.compiler)
+
+    // Firebase
     implementation(platform("com.google.firebase:firebase-bom:33.9.0"))
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
     implementation("com.google.firebase:firebase-storage")
     implementation("com.google.firebase:firebase-messaging")
+    implementation("com.google.firebase:firebase-functions")
 
-    // 2. TẢI ẢNH
+    // Glide
     implementation("com.github.bumptech.glide:glide:4.16.0")
     annotationProcessor("com.github.bumptech.glide:compiler:4.16.0")
 
-    // 3. RETROFIT & GSON
+    // Retrofit và Gson
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
     implementation("com.squareup.retrofit2:converter-gson:2.11.0")
 
-    // 3.1. PHÂN TÍCH HTML TỪ WIKISOURCE
-    implementation("org.jsoup:jsoup:1.21.2")
+    // Jsoup
+    implementation("org.jsoup:jsoup:1.18.3")
 
-    // 3.2. OKHTTP
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Unit Test
+    testImplementation(libs.junit)
 
-    // 4. LIFECYCLE & VIEWMODEL
-    implementation("androidx.lifecycle:lifecycle-viewmodel:2.8.7")
-    implementation("androidx.lifecycle:lifecycle-livedata:2.8.7")
-
-    // 5. ROOM DATABASE
-    implementation("androidx.room:room-runtime:2.6.1")
-    annotationProcessor("androidx.room:room-compiler:2.6.1")
+    // Instrumented Test
+    androidTestImplementation(libs.espresso.core)
+    androidTestImplementation(libs.ext.junit)
 }

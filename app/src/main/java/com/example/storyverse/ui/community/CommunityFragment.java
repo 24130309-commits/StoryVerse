@@ -6,13 +6,18 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
-import android.widget.EditText;
+import android.widget.ImageButton;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.widget.EditText;
+import android.text.InputType;
+import androidx.appcompat.app.AlertDialog;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
+import androidx.navigation.fragment.NavHostFragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -25,6 +30,8 @@ import com.example.storyverse.data.remote.firebase.FirestoreManager;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.ListenerRegistration;
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.textfield.TextInputEditText;
 
 import java.util.List;
 import java.util.UUID;
@@ -35,9 +42,13 @@ public class CommunityFragment extends Fragment {
     private CommentAdapter commentAdapter;
     private RecyclerView rvComments;
     private TextView tvEmptyComments;
-    private EditText etComment;
+    private TextView tvCommunityError;
+    private ProgressBar progressComments;
+    private TextInputEditText etComment;
+    private MaterialButton btnSendComment;
     private ListenerRegistration commentsListener;
     private CommentFirestoreDataSource firestoreDataSource;
+    private String storyId;
 
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, ViewGroup container,
@@ -51,27 +62,73 @@ public class CommunityFragment extends Fragment {
 
         rvComments = view.findViewById(R.id.rvComments);
         tvEmptyComments = view.findViewById(R.id.tvEmptyComments);
+        tvCommunityError = view.findViewById(R.id.tvCommunityError);
+        progressComments = view.findViewById(R.id.progressComments);
         etComment = view.findViewById(R.id.etComment);
-        Button btnSend = view.findViewById(R.id.btnSendComment);
+        btnSendComment = view.findViewById(R.id.btnSendComment);
+        ImageButton btnBack = view.findViewById(R.id.btnCommunityBack);
+
+        Bundle arguments = getArguments();
+        storyId = arguments == null ? null : arguments.getString("storyId");
 
         commentRepository = new CommentRepository(requireContext());
         firestoreDataSource = new CommentFirestoreDataSource();
         commentAdapter = new CommentAdapter();
+        commentAdapter.setInteractionListener(new CommentAdapter.InteractionListener() {
+            @Override public void onLike(CommentEntity comment, boolean liked) {
+                FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
+                if (user == null) {
+                    commentAdapter.cancelLike(comment.getCommentId());
+                    Toast.makeText(requireContext(), "Đăng nhập để tương tác với bình luận.", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                firestoreDataSource.toggleLike(comment.getCommentId(), !liked,
+                        new FirestoreManager.FirestoreCallback<Long>() {
+                            @Override public void onSuccess(Long count) {
+                                if (!isAdded() || commentAdapter == null) return;
+                                commentAdapter.setLikeState(comment.getCommentId(), liked, count == null ? 0 : count);
+                            }
+                            @Override public void onFailure(Exception error) {
+                                if (!isAdded()) return;
+                                if (commentAdapter != null) commentAdapter.cancelLike(comment.getCommentId());
+                                Toast.makeText(requireContext(), "Không cập nhật được lượt thích.", Toast.LENGTH_SHORT).show();
+                            }
+                        });
+            }
+            @Override public void onReply(CommentEntity comment) { showReplyDialog(comment); }
+        });
 
         rvComments.setLayoutManager(new LinearLayoutManager(requireContext()));
         rvComments.setAdapter(commentAdapter);
 
-        btnSend.setOnClickListener(v -> sendComment());
+        btnSendComment.setOnClickListener(v -> sendComment());
+        btnBack.setOnClickListener(v -> NavHostFragment.findNavController(this).navigateUp());
+
+        if (storyId == null || storyId.trim().isEmpty()) {
+            etComment.setEnabled(false);
+            btnSendComment.setEnabled(false);
+            showError("Không xác định được truyện để tải bình luận.");
+            return;
+        }
         loadComments();
     }
 
     private void sendComment() {
+        submitComment(null);
+    }
+
+    private void submitComment(@Nullable String parentCommentId) {
         if (etComment == null) return;
 
-        String content = etComment.getText().toString().trim();
+        String content = etComment.getText() == null
+                ? "" : etComment.getText().toString().trim();
         if (TextUtils.isEmpty(content)) {
             etComment.setError("Vui lòng nhập nội dung bình luận");
             etComment.requestFocus();
+            return;
+        }
+        if (content.length() > 2000) {
+            etComment.setError("Bình luận tối đa 2.000 ký tự");
             return;
         }
 
@@ -84,16 +141,11 @@ public class CommunityFragment extends Fragment {
         }
 
         long now = System.currentTimeMillis();
-        String displayName = currentUser.getDisplayName();
-        if (TextUtils.isEmpty(displayName)) {
-            displayName = currentUser.getEmail();
-        }
-
         CommentEntity comment = new CommentEntity(
                 UUID.randomUUID().toString(),
-                displayName == null ? currentUser.getUid() : displayName,
-                null,
-                null,
+                currentUser.getUid(),
+                storyId.trim(),
+                parentCommentId,
                 content,
                 null,
                 0,
@@ -101,17 +153,31 @@ public class CommunityFragment extends Fragment {
                 now,
                 now
         );
+        String userName = currentUser.getDisplayName();
+        if (TextUtils.isEmpty(userName) && currentUser.getEmail() != null) {
+            int atIndex = currentUser.getEmail().indexOf('@');
+            userName = atIndex > 0
+                    ? currentUser.getEmail().substring(0, atIndex)
+                    : "Người đọc";
+        }
+        comment.setUserName(TextUtils.isEmpty(userName) ? "Người đọc" : userName.trim());
+
+        btnSendComment.setEnabled(false);
 
         firestoreDataSource.addComment(comment,
                 new FirestoreManager.FirestoreCallback<String>() {
                     @Override
                     public void onSuccess(String result) {
+                        if (!isAdded() || getView() == null || commentRepository == null) return;
                         commentRepository.insertCommentAsync(comment, () -> {
                             if (!isAdded()) return;
                             requireActivity().runOnUiThread(() -> {
+                                if (getView() == null) return;
+                                btnSendComment.setEnabled(true);
                                 etComment.setText("");
+                                tvCommunityError.setVisibility(View.GONE);
                                 Toast.makeText(requireContext(),
-                                        "Đã gửi bình luận",
+                                        parentCommentId == null ? "Đã gửi bình luận" : "Đã gửi trả lời",
                                         Toast.LENGTH_SHORT).show();
                             });
                         });
@@ -120,40 +186,112 @@ public class CommunityFragment extends Fragment {
                     @Override
                     public void onFailure(Exception error) {
                         if (!isAdded()) return;
-                        requireActivity().runOnUiThread(() ->
-                                Toast.makeText(requireContext(),
-                                        "Gửi bình luận thất bại: " + error.getMessage(),
-                                        Toast.LENGTH_LONG).show());
+                        requireActivity().runOnUiThread(() -> {
+                            if (getView() == null) return;
+                            btnSendComment.setEnabled(true);
+                            showError("Không gửi được bình luận. Kiểm tra kết nối và thử lại.");
+                        });
                     }
                 });
     }
 
-    private void loadComments() {
-        if (commentRepository == null) return;
+    private void showReplyDialog(CommentEntity parent) {
+        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
+        if (user == null) {
+            Toast.makeText(requireContext(), "Đăng nhập để trả lời bình luận.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        EditText input = new EditText(requireContext());
+        input.setHint("Viết câu trả lời…");
+        input.setMinLines(2);
+        input.setMaxLines(4);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        int padding = Math.round(20 * getResources().getDisplayMetrics().density);
+        input.setPadding(padding, padding, padding, padding);
+        new AlertDialog.Builder(requireContext())
+                .setTitle("Trả lời " + (TextUtils.isEmpty(parent.getUserName()) ? "người đọc" : parent.getUserName()))
+                .setView(input)
+                .setNegativeButton("Hủy", null)
+                .setNeutralButton("Xem trả lời", (dialog, which) -> loadReplies(parent))
+                .setPositiveButton("Gửi", (dialog, which) -> {
+                    String content = input.getText().toString().trim();
+                    if (content.isEmpty()) {
+                        Toast.makeText(requireContext(), "Câu trả lời đang trống.", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    if (etComment == null) return;
+                    etComment.setText(content);
+                    submitComment(parent.getCommentId());
+                }).show();
+    }
 
-        commentRepository.getAllRootCommentsAsync(comments -> {
-            if (isAdded()) {
-                requireActivity().runOnUiThread(() -> updateCommentList(comments));
+    private void loadReplies(CommentEntity parent) {
+        firestoreDataSource.getReplies(parent.getCommentId(), new CommentFirestoreDataSource.CommentsCallback() {
+            @Override public void onLoaded(List<CommentEntity> replies) {
+                if (!isAdded()) return;
+                requireActivity().runOnUiThread(() -> {
+                    if (replies == null || replies.isEmpty()) {
+                        Toast.makeText(requireContext(), "Chưa có câu trả lời.", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    StringBuilder text = new StringBuilder();
+                    for (CommentEntity reply : replies) {
+                        if (text.length() > 0) text.append("\n\n");
+                        text.append(reply.getUserName() == null ? "Người đọc" : reply.getUserName())
+                                .append(": ").append(reply.getContent() == null ? "" : reply.getContent());
+                    }
+                    new AlertDialog.Builder(requireContext()).setTitle("Trả lời bình luận")
+                            .setMessage(text.toString()).setPositiveButton("Đóng", null).show();
+                });
+            }
+            @Override public void onError(Exception error) {
+                if (isAdded()) requireActivity().runOnUiThread(() -> Toast.makeText(requireContext(),
+                        "Không tải được câu trả lời.", Toast.LENGTH_SHORT).show());
+            }
+        });
+    }
+
+    private void loadComments() {
+        if (commentRepository == null || storyId == null) return;
+
+        progressComments.setVisibility(View.VISIBLE);
+        tvCommunityError.setVisibility(View.GONE);
+
+        commentRepository.getRootCommentsByStoryAsync(storyId, comments -> {
+            if (isAdded() && getView() != null) {
+                requireActivity().runOnUiThread(() -> {
+                    if (getView() != null) {
+                        progressComments.setVisibility(View.GONE);
+                        updateCommentList(comments);
+                    }
+                });
             }
         });
 
         if (commentsListener == null) {
             commentsListener = firestoreDataSource.observeRootComments(
+                    storyId,
                     new CommentFirestoreDataSource.CommentsCallback() {
                         @Override
                         public void onLoaded(List<CommentEntity> comments) {
-                            if (!isAdded()) return;
+                            if (!isAdded() || getView() == null || commentRepository == null) return;
                             commentRepository.insertComments(comments);
-                            requireActivity().runOnUiThread(() -> updateCommentList(comments));
+                            requireActivity().runOnUiThread(() -> {
+                                if (getView() == null) return;
+                                progressComments.setVisibility(View.GONE);
+                                tvCommunityError.setVisibility(View.GONE);
+                                updateCommentList(comments);
+                            });
                         }
 
                         @Override
                         public void onError(Exception error) {
                             if (isAdded()) {
-                                requireActivity().runOnUiThread(() ->
-                                        Toast.makeText(requireContext(),
-                                                "Không tải được bình luận: " + error.getMessage(),
-                                                Toast.LENGTH_SHORT).show());
+                                requireActivity().runOnUiThread(() -> {
+                                    if (getView() == null) return;
+                                    progressComments.setVisibility(View.GONE);
+                                    showError("Không thể đồng bộ bình luận lúc này. Những bình luận đã lưu trên thiết bị vẫn được giữ.");
+                                });
                             }
                         }
                     }
@@ -168,11 +306,21 @@ public class CommunityFragment extends Fragment {
         tvEmptyComments.setVisibility(empty ? View.VISIBLE : View.GONE);
     }
 
+    private void showError(String message) {
+        if (tvCommunityError == null) return;
+        tvCommunityError.setText(message);
+        tvCommunityError.setVisibility(View.VISIBLE);
+    }
+
     @Override
     public void onDestroyView() {
         if (commentsListener != null) {
             commentsListener.remove();
             commentsListener = null;
+        }
+        if (commentRepository != null) {
+            commentRepository.close();
+            commentRepository = null;
         }
         super.onDestroyView();
     }
