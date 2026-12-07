@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="360dp"
+    android:height="780dp"
+    android:viewportWidth="360"
+    android:viewportHeight="780">
+
+    <!-- Top-left dreamy wave -->
+    <path
+        android:fillColor="#268A65FF"
+        android:pathData="M0,0 L165,0 C130,55 80,75 0,110 Z" />
+    <path
+        android:fillColor="#1A6E44F5"
+        android:pathData="M0,0 L115,0 C90,40 45,58 0,76 Z" />
+
+    <!-- Top-right subtle open-book / wing accent -->
+    <path
+        android:fillColor="#1F8A65FF"
+        android:pathData="M360,30 C300,45 265,85 255,125 C295,115 335,105 360,120 Z" />
+
+    <!-- Sparkle accents (placed in open margins, away from text) -->
+    <!-- Top-left medium sparkle -->
+    <path
+        android:fillColor="#4D8B66FF"
+        android:pathData="M62,142 L65,150 L73,153 L65,156 L62,164 L59,156 L51,153 L59,150 Z" />
+    <!-- Top-left small sparkle -->
+    <path
+        android:fillColor="#3D8B66FF"
+        android:pathData="M96,82 L98,87 L103,89 L98,91 L96,96 L94,91 L89,89 L94,87 Z" />
+    <!-- Top-right sparkle beside STORYVERSE (moved away from "bất") -->
+    <path
+        android:fillColor="#599B6CFF"
+        android:pathData="M276,136 L279,144 L287,147 L279,150 L276,158 L273,150 L265,147 L273,144 Z" />
+    <!-- Top-right small sparkle -->
+    <path
+        android:fillColor="#408B66FF"
+        android:pathData="M316,178 L318,183 L323,185 L318,187 L316,192 L314,187 L309,185 L314,183 Z" />
+
+    <!-- Bottom small sparkles -->
+    <path
+        android:fillColor="#388B66FF"
+        android:pathData="M34,648 L36,653 L41,655 L36,657 L34,662 L32,657 L27,655 L32,653 Z" />
+    <path
+        android:fillColor="#408B66FF"
+        android:pathData="M60,715 L62,721 L68,723 L62,725 L60,731 L58,725 L52,723 L58,721 Z" />
+    <path
+        android:fillColor="#388B66FF"
+        android:pathData="M326,638 L328,643 L333,645 L328,647 L326,652 L324,647 L319,645 L324,643 Z" />
+    <path
+        android:fillColor="#4D8B66FF"
+        android:pathData="M302,690 L304,696 L310,698 L304,700 L302,706 L300,700 L294,698 L300,696 Z" />
+
+    <!-- Bottom dreamy waves + open book silhouette -->
+    <path
+        android:fillColor="#1F8A65FF"
+        android:pathData="M0,710 C80,680 140,720 180,740 C220,720 280,680 360,705 L360,780 L0,780 Z" />
+    <path
+        android:fillColor="#2B7448F5"
+        android:pathData="M0,740 C75,715 135,745 180,765 C225,745 285,710 360,735 L360,780 L0,780 Z" />
+</vector>

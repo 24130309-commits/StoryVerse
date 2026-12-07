@@ -174,12 +174,27 @@ public class MainActivity extends AppCompatActivity {
                     Insets systemBars = windowInsets.getInsets(
                             WindowInsetsCompat.Type.systemBars()
                     );
+                    Insets ime = windowInsets.getInsets(
+                            WindowInsetsCompat.Type.ime()
+                    );
+
+                    boolean bottomNavVisible =
+                            bottomNavigationView.getVisibility() == View.VISIBLE;
+                    int bottomInset;
+                    if (!bottomNavVisible) {
+                        bottomInset = Math.max(systemBars.bottom, ime.bottom);
+                    } else if (ime.bottom > 0) {
+                        int navHeight = bottomNavigationView.getHeight();
+                        bottomInset = Math.max(0, ime.bottom - navHeight);
+                    } else {
+                        bottomInset = 0;
+                    }
 
                     navHost.setPadding(
                             systemBars.left,
                             systemBars.top,
                             systemBars.right,
-                            0
+                            bottomInset
                     );
 
                     bottomNavigationView.setPadding(
